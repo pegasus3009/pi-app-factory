@@ -1,0 +1,4 @@
+{"id":"landing-portfolio","name":"Trang giới thiệu / Portfolio","version":"1.0.0","type":"app-type","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Trang giới thiệu cá nhân, thương hiệu hoặc dự án; có nút ủng hộ/đặt dịch vụ bằng Pi.",
+"requires":["pi-auth@^1","copywriting-vi@^1","legal-tos-privacy@^1"],"optional":["pi-payment-u2a@^1"],
+"fitsKeywords":["me","profile","portfolio","about","gioithieu","cv","brand","studio","info"]}

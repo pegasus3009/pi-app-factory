@@ -1,0 +1,301 @@
+import { read, write, id, now, audit } from "./db";
+import { initialSteps, setStep, resetFrom, MAINNET_CHECKLIST, stepDef } from "./pipeline";
+import { analyzeIdea, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
+import { encrypt } from "./crypto";
+import { HttpError } from "./session";
+import { config } from "./config";
+import type { IdeaBrief, Network, Project } from "./types";
+
+export function slugify(s: string) {
+  return (
+    s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/\.pi$/, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "app"
+  );
+}
+
+// Subdomain dành riêng cho hệ thống — không cấp cho app (xem src/proxy.ts)
+export const RESERVED_SLUGS = new Set(["www", "api", "admin", "studio", "app", "mail", "static", "cdn", "a"]);
+
+export async function createProject(userId: string, input: { idea: string; domainPi?: string; language?: string; batchId?: string }) {
+  const idea = input.idea.trim();
+  if (!idea && !input.domainPi) throw new HttpError(400, "Hãy nhập ý tưởng hoặc domain .pi");
+  const domainPi = input.domainPi?.trim().toLowerCase() || undefined;
+  return write((db) => {
+    const since = Date.now() - 24 * 3600 * 1000;
+    const today = db.projects.filter((p) => p.userId === userId && Date.parse(p.createdAt) > since).length;
+    if (today >= config.maxProjectsPerDay) throw new HttpError(429, "Đã đạt giới hạn số app tạo trong 24 giờ.");
+    let slug = slugify(domainPi || idea.split(/\s+/).slice(0, 4).join(" "));
+    // "-test" là hậu tố của host Testnet: tránh trùng host với app khác
+    if (RESERVED_SLUGS.has(slug) || slug.endsWith("-test")) slug = `${slug}-app`;
+    const base = slug;
+    let n = 2;
+    while (db.projects.some((p) => p.slug === slug)) slug = `${base}-${n++}`;
+    const p: Project = {
+      id: id("prj_"),
+      userId,
+      name: domainPi || idea.slice(0, 60),
+      slug,
+      idea: idea || `App cho domain ${domainPi}`,
+      domainPi,
+      language: input.language || "vi",
+      versions: [],
+      currentVersion: 0,
+      steps: initialSteps(),
+      registrations: {},
+      deployments: {},
+      checklist: {},
+      chat: [],
+      batchId: input.batchId,
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    db.projects.push(p);
+    return p;
+  });
+}
+
+export async function getProject(userId: string, projectId: string) {
+  const p = await read((db) => db.projects.find((x) => x.id === projectId && x.userId === userId));
+  if (!p) throw new HttpError(404, "Không tìm thấy dự án");
+  return p;
+}
+
+async function mutate(projectId: string, fn: (p: Project) => void) {
+  return write((db) => {
+    const p = db.projects.find((x) => x.id === projectId);
+    if (!p) throw new HttpError(404, "Không tìm thấy dự án");
+    fn(p);
+    p.updatedAt = now();
+    return p;
+  });
+}
+
+function assertStep(p: Project, key: string) {
+  const s = p.steps.find((x) => x.key === key);
+  if (!s || s.state === "locked") throw new HttpError(409, `Bước "${stepDef(key).title}" chưa được mở khóa`);
+  if (s.state === "running") throw new HttpError(409, "Bước này đang chạy");
+}
+
+/** Chạy một bước AI. Trả về ngay; công việc chạy nền và cập nhật trạng thái (UI sẽ poll). */
+export async function startAIStep(userId: string, projectId: string, key: "analyze" | "blueprint" | "build") {
+  const p = await getProject(userId, projectId);
+  assertStep(p, key);
+  await mutate(projectId, (x) => setStep(x, key, "running"));
+  const job = runAIStep(projectId, key);
+  job.catch(() => undefined);
+  return job;
+}
+
+export async function runAIStep(projectId: string, key: "analyze" | "blueprint" | "build") {
+  const p = await read((db) => db.projects.find((x) => x.id === projectId));
+  if (!p) return;
+  try {
+    if (key === "analyze") {
+      const brief = await analyzeIdea(p);
+      await mutate(projectId, (x) => {
+        x.brief = brief;
+        if (!brief.policy.allowed) {
+          setStep(x, "analyze", "failed", { error: "Ý tưởng vi phạm chính sách: " + brief.policy.reasons.join("; ") });
+        } else {
+          x.name = brief.appName || x.name;
+          setStep(x, "analyze", "done");
+          setStep(x, "brief_review", "waiting_user");
+        }
+      });
+    } else if (key === "blueprint") {
+      const bp = await makeBlueprint(p);
+      await mutate(projectId, (x) => {
+        x.blueprint = bp;
+        setStep(x, "blueprint", "done");
+        setStep(x, "blueprint_review", "waiting_user");
+      });
+    } else {
+      const { html, warnings } = await buildApp(p);
+      const qa = qaCheck(html);
+      await mutate(projectId, (x) => {
+        const version = (x.versions.at(-1)?.version ?? 0) + 1;
+        x.versions.push({ version, html, changelog: "Bản sinh đầu tiên", createdBy: "ai", createdAt: now() });
+        x.currentVersion = version;
+        setStep(x, "build", "done", { evidence: { version, warnings } });
+        setStep(x, "qa", qa.passed ? "done" : "failed", {
+          evidence: qa,
+          error: qa.passed ? undefined : "Kiểm thử chưa đạt — hãy yêu cầu AI sửa qua chat hoặc sinh lại.",
+        });
+        if (qa.passed) setStep(x, "preview_review", "waiting_user");
+      });
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await mutate(projectId, (x) => setStep(x, key, "failed", { error: msg }));
+    throw e;
+  }
+}
+
+/** Hành động của người dùng ở các bước USER / VERIFY. */
+export async function userAction(userId: string, projectId: string, key: string, payload: Record<string, unknown> = {}) {
+  const p = await getProject(userId, projectId);
+  if (key === "rerun") {
+    const target = String(payload.step);
+    if (!["analyze", "blueprint", "build"].includes(target)) throw new HttpError(400, "Bước không chạy lại được");
+    await mutate(projectId, (x) => resetFrom(x, target));
+    startAIStep(userId, projectId, target as "analyze").catch(() => undefined);
+    return getProject(userId, projectId);
+  }
+  assertStep(p, key);
+
+  switch (key) {
+    case "brief_review": {
+      const brief = { ...p.brief, ...(payload.brief as Partial<IdeaBrief> | undefined) } as IdeaBrief;
+      await mutate(projectId, (x) => {
+        x.brief = brief;
+        x.name = brief.appName || x.name;
+        setStep(x, "brief_review", "done");
+      });
+      startAIStep(userId, projectId, "blueprint").catch(() => undefined);
+      break;
+    }
+    case "blueprint_review":
+      await mutate(projectId, (x) => setStep(x, "blueprint_review", "done"));
+      startAIStep(userId, projectId, "build").catch(() => undefined);
+      break;
+    case "qa": {
+      const v = p.versions.find((x) => x.version === p.currentVersion);
+      const qa = qaCheck(v?.html ?? "");
+      await mutate(projectId, (x) => {
+        setStep(x, "qa", qa.passed ? "done" : "failed", { evidence: qa, error: qa.passed ? undefined : "Kiểm thử chưa đạt" });
+        if (qa.passed) setStep(x, "preview_review", "waiting_user");
+      });
+      break;
+    }
+    case "preview_review":
+      await mutate(projectId, (x) => setStep(x, "preview_review", "done"));
+      break;
+    case "testnet_register":
+    case "mainnet_register": {
+      const network: Network = key === "testnet_register" ? "testnet" : "mainnet";
+      const apiKey = String(payload.apiKey ?? "").trim();
+      const validationKey = String(payload.validationKey ?? "").trim();
+      if (!apiKey || !validationKey) throw new HttpError(400, "Cần nhập API key và validation key");
+      if (apiKey.split(/\s+/).length >= 12) {
+        throw new HttpError(400, "Có vẻ bạn đã dán passphrase ví. KHÔNG BAO GIỜ chia sẻ passphrase. Hãy dán API key của app.");
+      }
+      await mutate(projectId, (x) => {
+        x.registrations[network] = {
+          network,
+          appName: x.name,
+          encryptedApiKey: encrypt(apiKey),
+          validationKey,
+          walletAddress: String(payload.walletAddress ?? "").trim() || undefined,
+          sandbox: Boolean(payload.sandbox),
+          registeredAt: now(),
+        };
+        x.deployments[network] = {
+          network,
+          hostSlug: network === "testnet" ? `${x.slug}-test` : x.slug,
+          version: x.currentVersion,
+          deployedAt: now(),
+        };
+        setStep(x, key, "done", { evidence: { hostSlug: x.deployments[network]!.hostSlug } });
+      });
+      await audit(userId, `register_${network}`, projectId);
+      break;
+    }
+    case "testnet_verify":
+      if (!p.registrations.testnet?.validationKey) throw new HttpError(400, "Chưa có validation key");
+      await mutate(projectId, (x) => setStep(x, "testnet_verify", "done"));
+      break;
+    case "testnet_payment":
+    case "mainnet_smoke": {
+      const network: Network = key === "testnet_payment" ? "testnet" : "mainnet";
+      const pay = await read((db) => db.payments.find((x) => x.projectId === projectId && x.network === network && x.status === "completed"));
+      if (!pay) throw new HttpError(409, `Chưa thấy giao dịch ${network === "testnet" ? "Test-Pi" : "Mainnet"} nào hoàn tất. Hãy thực hiện thanh toán trong app rồi bấm lại.`);
+      await mutate(projectId, (x) => setStep(x, key, "done", { evidence: { paymentId: pay.id, txid: pay.txid, amount: pay.amount } }));
+      break;
+    }
+    case "mainnet_checklist": {
+      const manual = (payload.checklist ?? {}) as Record<string, boolean>;
+      const auto = await autoChecklist(p);
+      const all = { ...auto, ...Object.fromEntries(MAINNET_CHECKLIST.filter((c) => !c.auto).map((c) => [c.key, Boolean(manual[c.key])])) };
+      const missing = MAINNET_CHECKLIST.filter((c) => !all[c.key]);
+      await mutate(projectId, (x) => {
+        x.checklist = all;
+        if (!missing.length) setStep(x, "mainnet_checklist", "done");
+      });
+      if (missing.length) throw new HttpError(409, "Còn thiếu: " + missing.map((m) => m.label).join("; "));
+      break;
+    }
+    case "domain_link":
+      await mutate(projectId, (x) => setStep(x, "domain_link", "done", { evidence: { domainPi: x.domainPi, skipped: !x.domainPi } }));
+      break;
+    case "launch":
+      await mutate(projectId, (x) => setStep(x, "launch", "done"));
+      break;
+    default:
+      throw new HttpError(400, "Hành động không hợp lệ");
+  }
+  return getProject(userId, projectId);
+}
+
+export async function autoChecklist(p: Project) {
+  const v = p.versions.find((x) => x.version === p.currentVersion);
+  const qa = qaCheck(v?.html ?? "");
+  const get = (k: string) => qa.checks.find((c) => c.key === k)?.ok ?? false;
+  const testnetPay = await read((db) => db.payments.some((x) => x.projectId === p.id && x.network === "testnet" && x.status === "completed"));
+  return {
+    testnet_payment_ok: testnetPay,
+    has_legal: get("terms") && get("privacy"),
+    uses_runtime: get("runtime"),
+    mobile_ready: get("viewport"),
+  } as Record<string, boolean>;
+}
+
+/** Chỉnh sửa app bằng chat → tạo phiên bản mới; tự cập nhật bản Testnet (Mainnet cần bấm phát hành). */
+export async function chatEdit(userId: string, projectId: string, instruction: string) {
+  const p = await getProject(userId, projectId);
+  if (!instruction.trim()) throw new HttpError(400, "Hãy nhập yêu cầu");
+  await mutate(projectId, (x) => x.chat.push({ role: "user", text: instruction, at: now() }));
+  try {
+    const { html, summary, warnings } = await editApp(p, instruction);
+    const qa = qaCheck(html);
+    return mutate(projectId, (x) => {
+      const version = (x.versions.at(-1)?.version ?? 0) + 1;
+      x.versions.push({ version, html, changelog: summary, createdBy: "ai", createdAt: now() });
+      x.currentVersion = version;
+      if (x.deployments.testnet) x.deployments.testnet = { ...x.deployments.testnet, version, deployedAt: now() };
+      const note = qa.passed ? "" : " ⚠️ Kiểm thử chưa đạt: " + qa.checks.filter((c) => !c.ok).map((c) => c.label).join(", ");
+      x.chat.push({ role: "assistant", text: `v${version}: ${summary}${warnings.length ? " (" + warnings.join("; ") + ")" : ""}${note}`, at: now() });
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await mutate(projectId, (x) => x.chat.push({ role: "assistant", text: "Lỗi: " + msg, at: now() }));
+    throw e;
+  }
+}
+
+export async function setVersion(userId: string, projectId: string, version: number, publishTo?: Network) {
+  const p = await getProject(userId, projectId);
+  if (!p.versions.some((v) => v.version === version)) throw new HttpError(404, "Không có phiên bản này");
+  return mutate(projectId, (x) => {
+    x.currentVersion = version;
+    if (x.deployments.testnet) x.deployments.testnet = { ...x.deployments.testnet, version, deployedAt: now() };
+    if (publishTo === "mainnet") {
+      if (!x.deployments.mainnet) throw new HttpError(409, "Chưa cấu hình Mainnet");
+      x.deployments.mainnet = { ...x.deployments.mainnet, version, deployedAt: now() };
+    }
+  });
+}
+
+/** Ẩn bí mật trước khi trả về trình duyệt. */
+export function publicProject(p: Project) {
+  const regs = Object.fromEntries(
+    Object.entries(p.registrations).map(([k, r]) => [k, r ? { ...r, encryptedApiKey: r.encryptedApiKey ? "••••" : undefined } : r]),
+  );
+  return { ...p, registrations: regs, versions: p.versions.map(({ html, ...v }) => ({ ...v, size: html.length })) };
+}

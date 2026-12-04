@@ -1,0 +1,9 @@
+# Nhật ký & cấu hình máy cục bộ
+dev.log
+*.log
+.claude/
+
+# Bản sao lưu & khóa giải mã — KHÔNG BAO GIỜ commit
+backups/
+*.pem
+*.key

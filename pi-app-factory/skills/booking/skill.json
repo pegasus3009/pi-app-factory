@@ -1,0 +1,4 @@
+{"id":"booking","name":"Đặt lịch dịch vụ","version":"1.0.0","type":"app-type","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Danh sách dịch vụ, chọn ngày giờ, đặt cọc bằng Pi, xác nhận lịch hẹn.",
+"requires":["pi-auth@^1","pi-payment-u2a@^1","copywriting-vi@^1","legal-tos-privacy@^1"],"optional":[],
+"fitsKeywords":["book","booking","datlich","salon","spa","cattoc","clinic","hotel","tour","lich"]}

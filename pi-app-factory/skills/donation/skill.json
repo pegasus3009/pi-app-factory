@@ -1,0 +1,4 @@
+{"id":"donation","name":"Gây quỹ / Ủng hộ bằng Pi","version":"1.0.0","type":"app-type","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Trang chiến dịch ủng hộ, mức ủng hộ gợi ý, bảng cảm ơn người ủng hộ.",
+"requires":["pi-auth@^1","pi-payment-u2a@^1","copywriting-vi@^1","legal-tos-privacy@^1"],"optional":[],
+"fitsKeywords":["donate","ungho","charity","tuthien","fund","support","help","quy"]}

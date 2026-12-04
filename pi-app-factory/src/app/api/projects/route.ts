@@ -1,0 +1,34 @@
+import { handle, requireUser } from "@/lib/session";
+import { read } from "@/lib/db";
+import { createProject, startAIStep } from "@/lib/projects";
+import { progress, currentStep, stepDef } from "@/lib/pipeline";
+
+export const GET = handle(async () => {
+  const user = await requireUser();
+  const list = await read((db) => db.projects.filter((p) => p.userId === user.id));
+  return {
+    projects: list
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((p) => {
+        const cur = currentStep(p);
+        return {
+          id: p.id,
+          name: p.name,
+          slug: p.slug,
+          domainPi: p.domainPi,
+          progress: progress(p),
+          current: cur ? { key: cur.key, state: cur.state, title: stepDef(cur.key).title } : null,
+          deployments: p.deployments,
+          updatedAt: p.updatedAt,
+        };
+      }),
+  };
+});
+
+export const POST = handle(async (req: Request) => {
+  const user = await requireUser();
+  const b = (await req.json().catch(() => ({}))) as { idea?: string; domainPi?: string; language?: string };
+  const p = await createProject(user.id, { idea: b.idea ?? "", domainPi: b.domainPi, language: b.language });
+  startAIStep(user.id, p.id, "analyze").catch(() => undefined);
+  return { id: p.id };
+});

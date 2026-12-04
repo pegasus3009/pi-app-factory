@@ -1,0 +1,7 @@
+# Script/cấu hình chạy trên Linux luôn dùng LF (tránh lỗi "\r" khi checkout trên Windows)
+*.sh         text eol=lf
+*.service    text eol=lf
+*.template   text eol=lf
+pi-app-factory/deploy/env.production.example text eol=lf
+*.yml        text eol=lf
+*.ps1        text eol=crlf

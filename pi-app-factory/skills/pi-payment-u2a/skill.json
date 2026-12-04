@@ -1,0 +1,2 @@
+{"id":"pi-payment-u2a","name":"Thanh toán Pi User-to-App","version":"1.0.0","type":"feature","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Thanh toán Pi qua PiApp.pay; server approve/complete; xử lý thanh toán dở dang.","requires":["pi-auth@^1"],"optional":[],"fitsKeywords":[]}

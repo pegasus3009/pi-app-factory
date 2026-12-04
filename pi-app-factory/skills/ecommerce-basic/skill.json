@@ -1,0 +1,4 @@
+{"id":"ecommerce-basic","name":"Cửa hàng cơ bản thanh toán Pi","version":"1.0.0","type":"app-type","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Danh mục sản phẩm, giỏ hàng, thanh toán Pi (User-to-App), trang đơn hàng.",
+"requires":["pi-auth@^1","pi-payment-u2a@^1","copywriting-vi@^1","legal-tos-privacy@^1"],"optional":[],
+"fitsKeywords":["shop","store","market","ban","cuahang","mua","cafe","caphe","food","fashion","sell","mart"]}

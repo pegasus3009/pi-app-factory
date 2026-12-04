@@ -1,0 +1,47 @@
+{
+  "testnet.register_app": {
+    "title": "Tạo app trên Pi Developer Portal (Testnet)",
+    "estimatedTime": "3–5 phút",
+    "steps": [
+      "Mở Pi Browser trên điện thoại, gõ địa chỉ: develop.pi",
+      "Bấm \"New App\" (Tạo app mới).",
+      "Tên app — dán: {{appName}}",
+      "Mô tả ngắn — dán: {{tagline}}",
+      "Chọn mạng (Network): Pi Testnet",
+      "Ở mục App URL (Hosting) — dán: {{testnetUrl}}",
+      "Lưu lại. Ở trang app, mở mục \"API Key\" và tạo khóa. Sao chép khóa đó.",
+      "Mở mục kiểm tra quyền sở hữu URL (validation key) và sao chép chuỗi validation key."
+    ],
+    "copy": { "appName": "{{appName}}", "tagline": "{{tagline}}", "testnetUrl": "{{testnetUrl}}" },
+    "inputs": [
+      { "name": "apiKey", "label": "API Key (Testnet)", "secret": true, "required": true },
+      { "name": "validationKey", "label": "Validation key", "required": true },
+      { "name": "walletAddress", "label": "Địa chỉ ví app (công khai, không bắt buộc)", "required": false }
+    ],
+    "warning": "Không bao giờ nhập passphrase (24 từ) của ví vào bất kỳ đâu ngoài ứng dụng Pi Wallet. Pi App Factory không bao giờ hỏi passphrase.",
+    "confirm": "Lưu & tiếp tục"
+  },
+  "testnet.verify": {
+    "title": "Xác minh URL trên Developer Portal",
+    "estimatedTime": "1 phút",
+    "steps": [
+      "App của bạn đã phục vụ file validation-key.txt tại: {{testnetUrl}}/validation-key.txt",
+      "Quay lại Developer Portal, bấm \"Verify\" ở mục validation key.",
+      "Nếu Portal báo thành công, bấm nút bên dưới."
+    ],
+    "inputs": [],
+    "confirm": "Portal đã xác minh xong"
+  },
+  "testnet.test_payment": {
+    "title": "Thực hiện giao dịch Test-Pi",
+    "estimatedTime": "2–3 phút",
+    "steps": [
+      "Mở app Testnet trong Pi Browser: {{testnetUrl}}",
+      "Đăng nhập với Pi và thực hiện một thanh toán nhỏ (ví dụ 0.1 Test-π).",
+      "Phê duyệt giao dịch trong ví Pi.",
+      "Quay lại đây — hệ thống sẽ tự phát hiện giao dịch đã hoàn tất (approve → complete, có txid)."
+    ],
+    "inputs": [],
+    "confirm": "Kiểm tra giao dịch"
+  }
+}

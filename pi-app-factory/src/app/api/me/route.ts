@@ -1,0 +1,26 @@
+import { handle, currentUser } from "@/lib/session";
+import { balance, history } from "@/lib/credits";
+import { getAIConfig } from "@/lib/ai/providers";
+import { config } from "@/lib/config";
+
+export const GET = handle(async () => {
+  const user = await currentUser();
+  const settings = {
+    appName: config.appName,
+    allowDevLogin: config.allowDevLogin,
+    creditsPerPi: config.creditsPerPi,
+    sandbox: config.studioPiSandbox,
+    topupEnabled: Boolean(config.studioPiApiKey),
+    systemModel: config.systemModel,
+    systemAIEnabled: Boolean(process.env.ANTHROPIC_API_KEY),
+  };
+  if (!user) return { user: null, settings };
+  const ai = await getAIConfig(user.id);
+  return {
+    user,
+    settings,
+    balance: await balance(user.id),
+    ledger: await history(user.id),
+    ai: { mode: ai.mode, provider: ai.provider, model: ai.model, baseUrl: ai.baseUrl, hasKey: Boolean(ai.encryptedKey) },
+  };
+});

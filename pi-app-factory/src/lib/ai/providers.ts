@@ -1,0 +1,173 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { config } from "../config";
+import { decrypt } from "../crypto";
+import { read, write, id, now } from "../db";
+import { addCredits, requireBalance } from "../credits";
+import { HttpError } from "../session";
+import type { AIProviderConfig } from "../types";
+import { mockGenerate } from "./mock";
+
+export interface GenerateInput {
+  userId: string;
+  projectId?: string;
+  stage: string;
+  system: string;
+  prompt: string;
+  effort?: "low" | "medium" | "high";
+  /** Ước tính tối thiểu để kiểm tra số dư trước khi gọi System AI */
+  minCredits?: number;
+}
+
+export interface GenerateOutput {
+  text: string;
+  provider: string;
+  model: string;
+  tokensIn: number;
+  tokensOut: number;
+  costCredits: number;
+}
+
+// Các model hỗ trợ fallbacks phía server (khi bị từ chối do bộ lọc an toàn)
+const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2", "claude-sonnet-5-5"]);
+
+async function callAnthropic(apiKey: string | undefined, model: string, i: GenerateInput) {
+  const client = new Anthropic(apiKey ? { apiKey } : {});
+  const useFallback = FALLBACK_MODELS.has(model);
+  // Streaming để tránh timeout với đầu ra dài (sinh cả file HTML)
+  const stream = client.beta.messages.stream({
+    model,
+    max_tokens: 64000,
+    system: i.system,
+    messages: [{ role: "user", content: i.prompt }],
+    output_config: { effort: i.effort ?? "medium" },
+    ...(useFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === "refusal") {
+    throw new HttpError(422, "AI từ chối yêu cầu này vì lý do an toàn. Hãy điều chỉnh ý tưởng/nội dung.");
+  }
+  if (msg.stop_reason === "max_tokens") {
+    throw new HttpError(502, "Đầu ra AI bị cắt do quá dài. Hãy rút gọn yêu cầu và thử lại.");
+  }
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  return { text, tokensIn: msg.usage.input_tokens, tokensOut: msg.usage.output_tokens, model: msg.model };
+}
+
+async function callOpenAICompatible(apiKey: string, baseUrl: string, model: string, i: GenerateInput) {
+  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: i.system },
+        { role: "user", content: i.prompt },
+      ],
+    }),
+  });
+  if (!res.ok) throw new HttpError(502, `Nhà cung cấp AI lỗi ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const j = await res.json();
+  return {
+    text: j.choices?.[0]?.message?.content ?? "",
+    tokensIn: j.usage?.prompt_tokens ?? 0,
+    tokensOut: j.usage?.completion_tokens ?? 0,
+    model,
+  };
+}
+
+async function callGemini(apiKey: string, model: string, i: GenerateInput) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: i.system }] },
+      contents: [{ role: "user", parts: [{ text: i.prompt }] }],
+    }),
+  });
+  if (!res.ok) throw new HttpError(502, `Gemini lỗi ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const j = await res.json();
+  const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+  return {
+    text,
+    tokensIn: j.usageMetadata?.promptTokenCount ?? 0,
+    tokensOut: j.usageMetadata?.candidatesTokenCount ?? 0,
+    model,
+  };
+}
+
+export async function getAIConfig(userId: string): Promise<AIProviderConfig> {
+  return read((db) => db.aiConfigs.find((c) => c.userId === userId) ?? { userId, mode: "system" as const });
+}
+
+export function systemCostCredits(tokensIn: number, tokensOut: number) {
+  const usd = (tokensIn * config.systemPriceIn + tokensOut * config.systemPriceOut) / 1_000_000;
+  return Math.max(1, Math.ceil((usd / config.usdPerCredit) * config.creditMarkup));
+}
+
+/** Điểm vào duy nhất để gọi AI: định tuyến System AI / BYOK, tính phí credit, ghi log. */
+export async function generate(i: GenerateInput): Promise<GenerateOutput> {
+  const cfg = await getAIConfig(i.userId);
+  let r: { text: string; tokensIn: number; tokensOut: number; model: string };
+  let provider: string;
+  let cost: number;
+
+  if (process.env.AI_MOCK === "true") {
+    provider = "mock";
+    r = { text: mockGenerate(i.stage, i.prompt), tokensIn: 0, tokensOut: 0, model: "mock" };
+    cost = 1;
+  } else if (cfg.mode === "byok" && cfg.encryptedKey && cfg.provider) {
+    const key = decrypt(cfg.encryptedKey);
+    provider = `byok:${cfg.provider}`;
+    if (config.byokFeeCredits > 0) await requireBalance(i.userId, config.byokFeeCredits);
+    if (cfg.provider === "anthropic") r = await callAnthropic(key, cfg.model || config.systemModel, i);
+    else if (cfg.provider === "gemini") r = await callGemini(key, cfg.model || "gemini-2.5-pro", i);
+    else r = await callOpenAICompatible(key, cfg.baseUrl || "https://api.openai.com/v1", cfg.model || "gpt-4o", i);
+    cost = config.byokFeeCredits;
+  } else {
+    provider = "system";
+    await requireBalance(i.userId, i.minCredits ?? 5);
+    r = await callAnthropic(undefined, config.systemModel, i);
+    cost = systemCostCredits(r.tokensIn, r.tokensOut);
+  }
+
+  if (cost > 0) await addCredits(i.userId, -cost, `AI: ${i.stage}`, { refType: "project", refId: i.projectId });
+  await write((db) => {
+    db.aiUsage.push({
+      id: id("ai_"),
+      userId: i.userId,
+      projectId: i.projectId,
+      stage: i.stage,
+      provider,
+      model: r.model,
+      tokensIn: r.tokensIn,
+      tokensOut: r.tokensOut,
+      costCredits: cost,
+      createdAt: now(),
+    });
+  });
+  return { ...r, provider, costCredits: cost };
+}
+
+/** Trích JSON từ câu trả lời AI (chấp nhận khối ```json … ```). */
+export function extractJson<T>(text: string): T {
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const body = fence ? fence[1] : text;
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start < 0 || end < 0) throw new HttpError(502, "AI không trả về JSON hợp lệ.");
+  try {
+    return JSON.parse(body.slice(start, end + 1)) as T;
+  } catch {
+    throw new HttpError(502, "AI trả về JSON lỗi cú pháp. Hãy thử lại.");
+  }
+}
+
+/** Trích tài liệu HTML từ câu trả lời AI. */
+export function extractHtml(text: string): string {
+  const fence = text.match(/```html\s*([\s\S]*?)```/i);
+  const body = fence ? fence[1] : text;
+  const start = body.search(/<!doctype html|<html/i);
+  const end = body.toLowerCase().lastIndexOf("</html>");
+  if (start < 0 || end < 0) throw new HttpError(502, "AI không trả về tài liệu HTML hoàn chỉnh.");
+  return body.slice(start, end + 7);
+}

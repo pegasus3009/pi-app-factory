@@ -1,0 +1,23 @@
+[Unit]
+Description=Pi App Factory (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=piapp
+Group=piapp
+WorkingDirectory=/opt/pi-app-factory/app
+EnvironmentFile=/etc/pi-app-factory/env
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+# Cho các tác vụ AI đang chạy nền có thời gian kết thúc khi restart
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/pi-app-factory /opt/pi-app-factory
+
+[Install]
+WantedBy=multi-user.target

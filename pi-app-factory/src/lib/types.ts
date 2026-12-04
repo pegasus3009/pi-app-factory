@@ -1,0 +1,173 @@
+export type Network = "testnet" | "mainnet";
+export type AIMode = "system" | "byok";
+export type ByokProvider = "anthropic" | "openai-compatible" | "gemini";
+
+export interface User {
+  id: string;
+  piUid: string;
+  username: string;
+  plan: "free" | "creator" | "pro" | "factory";
+  createdAt: string;
+}
+
+export interface AIProviderConfig {
+  userId: string;
+  mode: AIMode;
+  provider?: ByokProvider;
+  model?: string;
+  baseUrl?: string; // cho openai-compatible (OpenAI, OpenRouter, mô hình tự host…)
+  encryptedKey?: string;
+  spendLimitCredits?: number;
+}
+
+export interface LedgerEntry {
+  id: string;
+  userId: string;
+  delta: number;
+  reason: string;
+  refType?: string;
+  refId?: string;
+  piPaymentId?: string;
+  txid?: string;
+  createdAt: string;
+}
+
+export type StepState = "locked" | "todo" | "running" | "waiting_user" | "done" | "failed";
+
+export interface StepRun {
+  key: string;
+  state: StepState;
+  evidence?: Record<string, unknown>;
+  error?: string;
+  updatedAt: string;
+}
+
+export interface IdeaBrief {
+  appName: string;
+  tagline: string;
+  goal: string;
+  audience: string;
+  features: string[];
+  piUsage: string;
+  language: string;
+  style: string;
+  suggestedSkills: string[];
+  domainProfile?: {
+    keywords: string[];
+    industry: string;
+    concepts: { name: string; description: string }[];
+  };
+  policy: { allowed: boolean; reasons: string[] };
+}
+
+export interface Blueprint {
+  appType: string;
+  skills: string[];
+  pages: { id: string; title: string; purpose: string }[];
+  products?: { id: string; name: string; description: string; pricePi: number }[];
+  paymentFlows: string[];
+  colors: { primary: string; background: string; text: string };
+  estimatedCredits: number;
+}
+
+export interface ProjectVersion {
+  version: number;
+  html: string;
+  changelog: string;
+  createdBy: "ai" | "user";
+  createdAt: string;
+}
+
+export interface PiRegistration {
+  network: Network;
+  appName?: string;
+  encryptedApiKey?: string;
+  validationKey?: string;
+  walletAddress?: string; // chỉ địa chỉ công khai, KHÔNG BAO GIỜ lưu passphrase
+  sandbox?: boolean;
+  registeredAt?: string;
+}
+
+export interface Deployment {
+  network: Network;
+  hostSlug: string;
+  version: number;
+  deployedAt: string;
+}
+
+export interface Project {
+  id: string;
+  userId: string;
+  name: string;
+  slug: string;
+  idea: string;
+  domainPi?: string;
+  language: string;
+  brief?: IdeaBrief;
+  blueprint?: Blueprint;
+  versions: ProjectVersion[];
+  currentVersion: number;
+  steps: StepRun[];
+  registrations: Partial<Record<Network, PiRegistration>>;
+  deployments: Partial<Record<Network, Deployment>>;
+  checklist: Record<string, boolean>;
+  chat: { role: "user" | "assistant"; text: string; at: string }[];
+  batchId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppPayment {
+  id: string; // = Pi paymentId
+  projectId?: string; // undefined = thanh toán nạp credit của Studio
+  userId?: string;
+  network: Network;
+  amount: number;
+  memo: string;
+  status: "created" | "approved" | "completed" | "cancelled" | "failed";
+  txid?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BatchJob {
+  id: string;
+  userId: string;
+  items: { line: string; projectId?: string; status: "queued" | "running" | "done" | "failed"; error?: string }[];
+  status: "queued" | "running" | "done";
+  createdAt: string;
+}
+
+export interface AIUsageLog {
+  id: string;
+  userId: string;
+  projectId?: string;
+  stage: string;
+  provider: string;
+  model: string;
+  tokensIn: number;
+  tokensOut: number;
+  costCredits: number;
+  createdAt: string;
+}
+
+export interface AuditLog {
+  id: string;
+  actor: string;
+  action: string;
+  target?: string;
+  payload?: unknown;
+  createdAt: string;
+}
+
+export interface DB {
+  users: User[];
+  aiConfigs: AIProviderConfig[];
+  ledger: LedgerEntry[];
+  projects: Project[];
+  payments: AppPayment[];
+  batches: BatchJob[];
+  aiUsage: AIUsageLog[];
+  audit: AuditLog[];
+}

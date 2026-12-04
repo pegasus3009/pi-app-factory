@@ -1,0 +1,54 @@
+{
+  "mainnet.checklist": {
+    "title": "Mainnet Readiness Checklist",
+    "estimatedTime": "5 phút",
+    "steps": [
+      "Hệ thống đã tự kiểm tra các mục kỹ thuật. Hãy tự xác nhận các mục còn lại.",
+      "Bạn (chủ app) tự thực hiện các yêu cầu tài khoản của Pi cho Mainnet (ví dụ KYC, ví Mainnet). Pi App Factory không làm thay bước này."
+    ],
+    "inputs": [],
+    "confirm": "Tiếp tục"
+  },
+  "mainnet.register_app": {
+    "title": "Cấu hình app Mainnet trên Developer Portal",
+    "estimatedTime": "5 phút",
+    "steps": [
+      "Mở develop.pi trong Pi Browser.",
+      "Hoàn tất các mục checklist còn thiếu của app trên Portal.",
+      "Tạo/cấu hình app cho mạng Pi Mainnet theo quy trình hiện hành của Pi.",
+      "App URL Mainnet — dán: {{mainnetUrl}}",
+      "Tạo API Key Mainnet (tách biệt hoàn toàn với Testnet) và sao chép validation key Mainnet."
+    ],
+    "copy": { "mainnetUrl": "{{mainnetUrl}}" },
+    "inputs": [
+      { "name": "apiKey", "label": "API Key (Mainnet)", "secret": true, "required": true },
+      { "name": "validationKey", "label": "Validation key (Mainnet)", "required": true },
+      { "name": "walletAddress", "label": "Địa chỉ ví app Mainnet (công khai, không bắt buộc)", "required": false }
+    ],
+    "warning": "Giao dịch Mainnet dùng Pi thật. Hãy thử với số tiền nhỏ.",
+    "confirm": "Lưu & triển khai Mainnet"
+  },
+  "mainnet.smoke_test": {
+    "title": "Kiểm tra trên Mainnet",
+    "estimatedTime": "3 phút",
+    "steps": [
+      "Trên Portal, xác minh validation key cho URL {{mainnetUrl}}.",
+      "Mở app Mainnet trong Pi Browser và thực hiện một giao dịch nhỏ do chính bạn xác nhận.",
+      "Quay lại đây để hệ thống kiểm tra."
+    ],
+    "inputs": [],
+    "confirm": "Kiểm tra giao dịch Mainnet"
+  },
+  "domain.link": {
+    "title": "Gắn domain .pi (nếu có)",
+    "estimatedTime": "tùy cơ chế của Pi",
+    "steps": [
+      "Domain dự kiến: {{domainPi}}",
+      "Kiểm tra trạng thái domain .pi của bạn trong Pi Browser (đã sở hữu / đang chờ).",
+      "Làm theo cơ chế trỏ domain .pi mà Pi hỗ trợ tại thời điểm này, trỏ tới: {{mainnetUrl}}",
+      "Nếu chưa có domain .pi, bạn có thể bỏ qua — app vẫn chạy bình thường với URL hiện tại."
+    ],
+    "inputs": [],
+    "confirm": "Hoàn tất / Bỏ qua"
+  }
+}

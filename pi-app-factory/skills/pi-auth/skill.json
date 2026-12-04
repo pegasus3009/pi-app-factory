@@ -1,0 +1,2 @@
+{"id":"pi-auth","name":"Đăng nhập bằng Pi","version":"1.0.0","type":"feature","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Đăng nhập qua Pi SDK (PiApp.login), hiển thị username.","requires":[],"optional":[],"fitsKeywords":[]}

@@ -1,0 +1,4 @@
+{"id":"quiz-game","name":"Mini game / Quiz","version":"1.0.0","type":"app-type","author":"official","license":"free","priceCreditsPerUse":0,
+"description":"Trò chơi câu đố/học tập nhiều cấp độ, bảng điểm cục bộ, mở khóa gói câu hỏi bằng Pi (không cá cược).",
+"requires":["pi-auth@^1","copywriting-vi@^1","legal-tos-privacy@^1"],"optional":["pi-payment-u2a@^1"],
+"fitsKeywords":["quiz","game","hoc","learn","edu","trivia","tienganh","english","math","play"]}

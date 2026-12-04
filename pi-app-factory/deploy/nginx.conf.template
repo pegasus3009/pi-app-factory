@@ -1,0 +1,49 @@
+# Pi App Factory — nginx (đặt sau Cloudflare proxy, SSL mode "Full (strict)")
+# Chứng chỉ: Cloudflare Origin Certificate cho __DOMAIN__ và *.__DOMAIN__
+
+# Lấy IP thật của người dùng từ Cloudflare
+include /etc/nginx/snippets/cloudflare-realip.conf;
+
+# Từ chối các host lạ (truy cập thẳng bằng IP…)
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    ssl_certificate     /etc/ssl/cloudflare/origin.pem;
+    ssl_certificate_key /etc/ssl/cloudflare/origin.key;
+    return 444;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__ *.__DOMAIN__;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    # Cú pháp "listen … http2" chạy được trên nginx 1.24 (Ubuntu 24.04)
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name __DOMAIN__ *.__DOMAIN__;
+
+    ssl_certificate     /etc/ssl/cloudflare/origin.pem;
+    ssl_certificate_key /etc/ssl/cloudflare/origin.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 5m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        # KHÔNG gửi X-Forwarded-Proto: Next.js sẽ coi rewrite subdomain (src/proxy.ts)
+        # là https://localhost:3000 — một đích "bên ngoài" — và lỗi 500 (EPROTO).
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+}

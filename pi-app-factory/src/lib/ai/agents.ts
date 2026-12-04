@@ -1,0 +1,199 @@
+import { generate, extractJson, extractHtml } from "./providers";
+import { loadSkills, resolveSkills, suggestAppType } from "../skills";
+import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
+import type { Blueprint, IdeaBrief, Project } from "../types";
+import { HttpError } from "../session";
+
+const RUNTIME_CONTRACT = `
+## Hợp đồng runtime (BẮT BUỘC)
+App chạy trong Pi Browser. Nền tảng sẽ TỰ ĐỘNG chèn Pi SDK và runtime vào <head>. Bạn KHÔNG được thêm thẻ <script src=...> nào, KHÔNG dùng CDN, font hay thư viện bên ngoài (chúng sẽ bị gỡ). Viết CSS và JavaScript thuần, nội tuyến.
+Runtime cung cấp đối tượng toàn cục \`window.PiApp\`:
+- \`PiApp.isPiBrowser(): boolean\`
+- \`await PiApp.login(): Promise<{ username: string }>\` — đăng nhập bằng Pi (scope username, payments)
+- \`PiApp.user: { username } | null\`
+- \`await PiApp.pay({ amount: number, memo: string, metadata?: object }): Promise<{ status: "completed", paymentId: string, txid: string }>\` — ném Error khi người dùng hủy hoặc lỗi. Phần approve/complete phía server và thanh toán dở dang đã được runtime xử lý.
+- \`PiApp.network\`: "testnet" | "mainnet" | "preview"
+- Sự kiện \`window.addEventListener("piapp:ready", ...)\` khi runtime sẵn sàng (có thể gọi ngay vì PiApp có sẵn trước script của bạn).
+Ký hiệu tiền: dùng "π". Không quy đổi Pi ra tiền pháp định, không hứa lợi nhuận, không cá cược.
+`;
+
+const DESIGN_RULES = `
+## Quy tắc thiết kế
+- Một file HTML hoàn chỉnh (<!doctype html> … </html>), có <meta name="viewport" content="width=device-width, initial-scale=1">, <meta charset="utf-8">, <title>.
+- Ưu tiên di động (Pi Browser), chiều rộng 360–430px trông đẹp; điều hướng dạng tab/section bằng JS (SPA đơn giản, hash routing).
+- Dùng bảng màu trong Blueprint qua biến CSS. Bo góc, khoảng trắng hợp lý, chữ dễ đọc (font hệ thống).
+- Khả năng truy cập: nút có nhãn, tương phản đủ, alt cho hình (dùng emoji/SVG nội tuyến thay ảnh ngoài).
+- Phải có chân trang với link "Điều khoản sử dụng" và "Chính sách bảo mật" mở nội dung trong app (id="terms" và id="privacy").
+- Dữ liệu người dùng chỉ lưu localStorage (MVP), có khóa tiền tố theo tên app.
+`;
+
+export async function analyzeIdea(p: Project): Promise<IdeaBrief> {
+  const input = [p.domainPi ? `Domain .pi: ${p.domainPi}` : "", `Ý tưởng: ${p.idea}`].filter(Boolean).join("\n");
+  const quick = quickPolicyCheck(input);
+  if (!quick.allowed) {
+    return {
+      appName: p.name,
+      tagline: "",
+      goal: "",
+      audience: "",
+      features: [],
+      piUsage: "",
+      language: p.language,
+      style: "",
+      suggestedSkills: [],
+      policy: quick,
+    };
+  }
+  const reg = await loadSkills();
+  const catalog = [...reg.values()]
+    .filter((s) => s.type === "app-type")
+    .map((s) => `- ${s.id}: ${s.description}`)
+    .join("\n");
+  const policy = reg.get("policy-check")?.prompt ?? "";
+
+  const out = await generate({
+    userId: p.userId,
+    projectId: p.id,
+    stage: "analyze",
+    effort: "low",
+    minCredits: 3,
+    system:
+      "Bạn là chuyên gia phân tích sản phẩm cho hệ sinh thái Pi Network. Bạn giúp người dùng phổ thông biến ý tưởng hoặc domain .pi thành Pi App khả thi, hữu ích, tuân thủ chính sách. Trả lời CHỈ bằng một khối JSON.",
+    prompt: `${input}
+Ngôn ngữ app: ${p.language}
+
+Danh mục loại app (app-type skill) hiện có:
+${catalog}
+
+${policy}
+
+Trả về JSON đúng cấu trúc:
+{
+  "appName": "tên app ngắn gọn, không chứa 'Pi Network' hay 'official'",
+  "tagline": "khẩu hiệu 1 câu",
+  "goal": "mục tiêu app",
+  "audience": "đối tượng người dùng trong cộng đồng Pi",
+  "features": ["4–7 tính năng cụ thể"],
+  "piUsage": "cách app dùng Pi (thanh toán/ủng hộ/mở khóa nội dung)",
+  "language": "${p.language}",
+  "style": "phong cách giao diện gợi ý",
+  "suggestedSkills": ["một id app-type từ danh mục trên"],
+  "domainProfile": { "keywords": ["..."], "industry": "...", "concepts": [{"name":"...","description":"..."}] },
+  "policy": { "allowed": true, "reasons": [] }
+}`,
+  });
+  const brief = extractJson<IdeaBrief>(out.text);
+  if (!brief.suggestedSkills?.length || !reg.has(brief.suggestedSkills[0])) {
+    brief.suggestedSkills = [await suggestAppType(input)];
+  }
+  brief.policy ??= { allowed: true, reasons: [] };
+  return brief;
+}
+
+export async function makeBlueprint(p: Project): Promise<Blueprint> {
+  if (!p.brief) throw new HttpError(400, "Chưa có Idea Brief");
+  const appType = p.brief.suggestedSkills[0];
+  const skills = await resolveSkills([appType]);
+  const out = await generate({
+    userId: p.userId,
+    projectId: p.id,
+    stage: "blueprint",
+    effort: "low",
+    minCredits: 5,
+    system: "Bạn là kiến trúc sư Pi App. Thiết kế app đơn giản, chạy tốt trên Pi Browser di động. Trả lời CHỈ bằng một khối JSON.",
+    prompt: `Idea Brief:
+${JSON.stringify(p.brief, null, 2)}
+
+Skill đã chọn:
+${skills.map((s) => s.prompt).join("\n\n")}
+
+Trả về JSON:
+{
+  "appType": "${appType}",
+  "skills": ${JSON.stringify(skills.map((s) => s.id))},
+  "pages": [{"id":"home","title":"...","purpose":"..."}],
+  "products": [{"id":"p1","name":"...","description":"...","pricePi": 0.5}],
+  "paymentFlows": ["mô tả từng luồng thanh toán"],
+  "colors": {"primary":"#hex","background":"#hex","text":"#hex"},
+  "estimatedCredits": 0
+}
+"products" là danh sách sản phẩm/dịch vụ/mức ủng hộ/gói nội dung (để mảng rỗng nếu không cần). Giá Pi nhỏ, hợp lý (0.01–10 π).`,
+  });
+  const bp = extractJson<Blueprint>(out.text);
+  bp.appType = appType;
+  bp.skills = skills.map((s) => s.id);
+  bp.estimatedCredits = 60; // ước tính chi phí bước build với System AI
+  return bp;
+}
+
+export async function buildApp(p: Project): Promise<{ html: string; warnings: string[] }> {
+  if (!p.brief || !p.blueprint) throw new HttpError(400, "Thiếu Idea Brief hoặc Blueprint");
+  const skills = await resolveSkills(p.blueprint.skills);
+  const out = await generate({
+    userId: p.userId,
+    projectId: p.id,
+    stage: "build",
+    effort: "medium",
+    minCredits: 40,
+    system: `Bạn là kỹ sư front-end cấp cao chuyên làm Pi App. Bạn viết một file HTML duy nhất, hoàn chỉnh, chạy ngay, không lỗi.
+${RUNTIME_CONTRACT}
+${DESIGN_RULES}
+Chỉ trả về tài liệu HTML trong một khối \`\`\`html.`,
+    prompt: `Idea Brief:
+${JSON.stringify(p.brief, null, 2)}
+
+Blueprint:
+${JSON.stringify(p.blueprint, null, 2)}
+
+Hướng dẫn từ các Skill:
+${skills.map((s) => s.prompt).join("\n\n")}
+
+Hãy viết app hoàn chỉnh bằng ngôn ngữ "${p.language}".`,
+  });
+  return sanitizeGeneratedHtml(extractHtml(out.text));
+}
+
+export async function editApp(p: Project, instruction: string): Promise<{ html: string; summary: string; warnings: string[] }> {
+  const current = p.versions.find((v) => v.version === p.currentVersion);
+  if (!current) throw new HttpError(400, "App chưa được sinh");
+  const q = quickPolicyCheck(instruction);
+  if (!q.allowed) throw new HttpError(422, q.reasons.join("; "));
+  const out = await generate({
+    userId: p.userId,
+    projectId: p.id,
+    stage: "edit",
+    effort: "medium",
+    minCredits: 30,
+    system: `Bạn là kỹ sư front-end chỉnh sửa một Pi App theo yêu cầu của chủ app.
+${RUNTIME_CONTRACT}
+${DESIGN_RULES}
+Giữ nguyên mọi phần không liên quan. Trả về: 1 dòng tóm tắt thay đổi bắt đầu bằng "TÓM TẮT:", sau đó toàn bộ tài liệu HTML mới trong một khối \`\`\`html.`,
+    prompt: `Yêu cầu chỉnh sửa: ${instruction}
+
+HTML hiện tại:
+\`\`\`html
+${current.html}
+\`\`\``,
+  });
+  const summary = out.text.match(/TÓM TẮT:\s*(.+)/)?.[1]?.trim() ?? "Đã cập nhật theo yêu cầu";
+  const { html, warnings } = sanitizeGeneratedHtml(extractHtml(out.text));
+  return { html, summary, warnings };
+}
+
+/** Kiểm thử tự động (không tốn AI). */
+export function qaCheck(html: string) {
+  const checks = [
+    { key: "doctype", label: "Có <!doctype html>", ok: /^\s*<!doctype html>/i.test(html) },
+    { key: "viewport", label: "Có meta viewport (di động)", ok: /name=["']viewport["']/i.test(html) },
+    { key: "title", label: "Có <title>", ok: /<title>[^<]+<\/title>/i.test(html) },
+    { key: "runtime", label: "Dùng runtime PiApp", ok: /PiApp\./.test(html) },
+    { key: "terms", label: "Có Điều khoản sử dụng", ok: /id=["']terms["']/i.test(html) },
+    { key: "privacy", label: "Có Chính sách bảo mật", ok: /id=["']privacy["']/i.test(html) },
+    { key: "no_external", label: "Không dùng script bên ngoài", ok: !/<script\b[^>]*\bsrc=/i.test(html) },
+    { key: "no_passphrase", label: "Không yêu cầu passphrase", ok: !/<input[^>]*(passphrase|seed)/i.test(html) },
+    { key: "size", label: "Kích thước hợp lý (< 400KB)", ok: html.length < 400_000 },
+  ];
+  const critical = ["doctype", "viewport", "no_passphrase", "terms", "privacy"];
+  const passed = checks.filter((c) => critical.includes(c.key)).every((c) => c.ok);
+  return { passed, checks };
+}

@@ -1,0 +1,81 @@
+# Kiểm tra mọi lần push/PR; push lên main => tự deploy lên VPS (nếu đã cấu hình secrets).
+# Secrets cần đặt trong GitHub: Settings → Secrets and variables → Actions
+#   VPS_HOST         IP hoặc tên máy chủ
+#   VPS_USER         user SSH (root hoặc user có sudo không cần mật khẩu)
+#   VPS_SSH_KEY      private key SSH dành riêng cho GitHub Actions
+#   VPS_KNOWN_HOSTS  kết quả lệnh: ssh-keyscan -H <VPS_HOST>
+#   VPS_PORT         (tùy chọn) cổng SSH, mặc định 22
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["pi-app-factory/**", ".github/workflows/**"]
+  pull_request:
+    paths: ["pi-app-factory/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pi-app-factory
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: pi-app-factory/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npx eslint src
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      HAS_VPS: ${{ secrets.VPS_HOST != '' && secrets.VPS_SSH_KEY != '' }}
+    steps:
+      - name: Bỏ qua nếu chưa cấu hình VPS
+        if: env.HAS_VPS != 'true'
+        run: echo "::notice::Chưa đặt secrets VPS_HOST/VPS_SSH_KEY — bỏ qua bước deploy."
+
+      - uses: actions/checkout@v5
+        if: env.HAS_VPS == 'true'
+
+      - name: Đóng gói
+        if: env.HAS_VPS == 'true'
+        run: |
+          tar -czf /tmp/paf-release.tgz -C pi-app-factory \
+            --exclude=./node_modules --exclude=./.next --exclude=./.data \
+            --exclude=./.env --exclude=./.env.local --exclude=./tsconfig.tsbuildinfo .
+
+      - name: Cấu hình SSH
+        if: env.HAS_VPS == 'true'
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+
+      - name: Deploy
+        if: env.HAS_VPS == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          SSH="ssh -i ~/.ssh/id_deploy -p $PORT -o BatchMode=yes"
+          SUDO=$([ "${{ secrets.VPS_USER }}" = "root" ] && echo "" || echo "sudo -n ")
+          scp -i ~/.ssh/id_deploy -P "$PORT" -o BatchMode=yes /tmp/paf-release.tgz "$TARGET:/tmp/paf-release.tgz"
+          $SSH "$TARGET" "rm -rf /tmp/paf-deploy && mkdir -p /tmp/paf-deploy && tar -xzf /tmp/paf-release.tgz -C /tmp/paf-deploy ./deploy && ${SUDO}bash /tmp/paf-deploy/deploy/remote-deploy.sh /tmp/paf-release.tgz"

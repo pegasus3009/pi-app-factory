@@ -1,0 +1,413 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { api } from "@/lib/client";
+import { refreshMe } from "@/components/useMe";
+import GuideCardView, { type Guide } from "@/components/GuideCard";
+
+type State = "locked" | "todo" | "running" | "waiting_user" | "done" | "failed";
+interface StepRun { key: string; state: State; error?: string; evidence?: Record<string, unknown> }
+interface StepDef { key: string; stage: string; title: string; kind: "AI" | "USER" | "VERIFY"; description: string; optional?: boolean }
+interface Brief {
+  appName: string; tagline: string; goal: string; audience: string; features: string[]; piUsage: string; style: string;
+  suggestedSkills: string[]; policy: { allowed: boolean; reasons: string[] };
+  domainProfile?: { keywords: string[]; industry: string; concepts: { name: string; description: string }[] };
+}
+interface Blueprint {
+  appType: string; skills: string[]; pages: { id: string; title: string; purpose: string }[];
+  products?: { id: string; name: string; description: string; pricePi: number }[]; paymentFlows: string[];
+  colors: Record<string, string>; estimatedCredits: number;
+}
+interface Project {
+  id: string; name: string; slug: string; idea: string; domainPi?: string; brief?: Brief; blueprint?: Blueprint;
+  versions: { version: number; changelog: string; createdAt: string; size: number }[]; currentVersion: number;
+  steps: StepRun[]; deployments: Record<string, { hostSlug: string; version: number } | undefined>;
+  chat: { role: string; text: string; at: string }[];
+}
+interface Data {
+  project: Project; pipeline: StepDef[]; guides: Record<string, Guide | null>; urls: { testnet: string; mainnet: string };
+  checklist: { items: { key: string; label: string; auto: boolean }[]; auto: Record<string, boolean>; saved: Record<string, boolean> };
+  payments: { id: string; network: string; amount: number; memo: string; status: string; txid?: string; createdAt: string }[];
+}
+
+const ICON: Record<State, string> = { locked: "🔒", todo: "⚪", running: "⏳", waiting_user: "👉", done: "✅", failed: "❌" };
+const KIND: Record<string, string> = { AI: "🤖 AI", USER: "👤 Bạn", VERIFY: "✔️ Kiểm tra" };
+
+export default function ProjectPage() {
+  const { id } = useParams<{ id: string }>();
+  const [d, setD] = useState<Data | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [tab, setTab] = useState<"preview" | "chat" | "brief" | "versions" | "payments">("preview");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => api<Data>(`/api/projects/${id}`).then(setD).catch((e) => setErr(e.message)), [id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const running = d?.project.steps.some((s) => s.state === "running") || busy;
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => {
+      load();
+      refreshMe();
+    }, 3000);
+    return () => clearInterval(t);
+  }, [running, load]);
+
+  if (!d) return <div className="card">{err || "Đang tải…"}</div>;
+  const p = d.project;
+  const cur = p.steps.find((s) => s.state !== "done");
+  const activeKey = sel ?? cur?.key ?? "launch";
+  const def = d.pipeline.find((s) => s.key === activeKey)!;
+  const run = p.steps.find((s) => s.key === activeKey)!;
+
+  const act = async (key: string, payload?: Record<string, unknown>) => {
+    setBusy(true);
+    setErr("");
+    try {
+      await api(`/api/projects/${id}/action`, { key, payload });
+      setSel(null);
+      await load();
+      refreshMe();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+      <aside className="card h-fit space-y-1 lg:sticky lg:top-20">
+        <h1 className="text-lg font-bold">{p.name}</h1>
+        <p className="mb-3 text-xs text-violet-900/50">{p.domainPi ?? p.slug}</p>
+        {d.pipeline.map((s, i) => {
+          const r = p.steps.find((x) => x.key === s.key)!;
+          const header = i === 0 || d.pipeline[i - 1].stage !== s.stage ? s.stage : null;
+          return (
+            <div key={s.key}>
+              {header && <div className="mt-3 mb-1 text-xs font-semibold text-violet-900/50">{header}</div>}
+              <button
+                disabled={r.state === "locked"}
+                onClick={() => setSel(s.key)}
+                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm disabled:opacity-40 ${activeKey === s.key ? "bg-violet-100" : "hover:bg-violet-50"}`}
+              >
+                <span>{ICON[r.state]}</span>
+                <span className="flex-1">{s.title}</span>
+                <span className="text-[10px] text-violet-900/40">{s.kind}</span>
+              </button>
+            </div>
+          );
+        })}
+      </aside>
+
+      <div className="min-w-0 space-y-6">
+        <section className="card space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs">{KIND[def.kind]}</span>
+            <h2 className="text-lg font-bold">{def.title}</h2>
+            <span className="text-sm text-violet-900/50">— {def.description}</span>
+          </div>
+          {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+          {run.state === "failed" && run.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{run.error}</p>}
+          {run.state === "running" && <p className="animate-pulse text-violet-700">⏳ AI đang làm việc… (có thể mất 1–3 phút với bước sinh app)</p>}
+          <StepPanel key={`${activeKey}:${run.state}`} d={d} stepKey={activeKey} run={run} act={act} busy={busy} />
+        </section>
+
+        <section className="card">
+          <div className="mb-4 flex flex-wrap gap-1 text-sm">
+            {(
+              [
+                ["preview", "Xem trước"],
+                ["chat", "Chỉnh sửa bằng chat"],
+                ["brief", "Brief & Blueprint"],
+                ["versions", `Phiên bản (${p.versions.length})`],
+                ["payments", "Giao dịch"],
+              ] as const
+            ).map(([k, l]) => (
+              <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 ${tab === k ? "bg-violet-700 text-white" : "hover:bg-violet-50"}`}>
+                {l}
+              </button>
+            ))}
+            {p.versions.length > 0 && (
+              <a className="ml-auto rounded-lg px-3 py-1.5 text-violet-700 hover:bg-violet-50" href={`/api/projects/${id}/export`}>
+                ⬇ Xuất mã nguồn
+              </a>
+            )}
+          </div>
+          {tab === "preview" &&
+            (p.versions.length ? (
+              <div className="flex flex-col items-center gap-2">
+                <iframe key={`${p.currentVersion}-${p.versions.length}`} src={`/api/projects/${id}/preview`} className="h-[720px] w-full max-w-[420px] rounded-2xl border-8 border-violet-950 bg-white" />
+                <div className="flex gap-3 text-xs">
+                  {p.deployments.testnet && <a className="text-violet-700 underline" href={d.urls.testnet} target="_blank">Mở bản Testnet</a>}
+                  {p.deployments.mainnet && <a className="text-violet-700 underline" href={d.urls.mainnet} target="_blank">Mở bản Mainnet</a>}
+                </div>
+              </div>
+            ) : (
+              <p className="text-violet-900/60">App chưa được sinh.</p>
+            ))}
+          {tab === "chat" && <Chat d={d} id={id} reload={load} setBusy={setBusy} />}
+          {tab === "brief" && <BriefView p={p} />}
+          {tab === "versions" && <Versions d={d} id={id} reload={load} />}
+          {tab === "payments" && (
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-violet-900/50">
+                <tr><th>Mạng</th><th>Số π</th><th>Nội dung</th><th>Trạng thái</th><th>txid</th></tr>
+              </thead>
+              <tbody>
+                {d.payments.map((x) => (
+                  <tr key={x.id} className="border-t border-violet-50">
+                    <td>{x.network}</td><td>{x.amount}</td><td>{x.memo}</td><td>{x.status}</td>
+                    <td className="max-w-40 truncate font-mono text-xs">{x.txid}</td>
+                  </tr>
+                ))}
+                {!d.payments.length && <tr><td colSpan={5} className="py-3 text-violet-900/50">Chưa có giao dịch.</td></tr>}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; run: StepRun; act: (k: string, p?: Record<string, unknown>) => void; busy: boolean }) {
+  const p = d.project;
+  const [brief, setBrief] = useState<Brief | undefined>(p.brief);
+  const [manual, setManual] = useState<Record<string, boolean>>(d.checklist.saved || {});
+  const rerun = (step: string, label = "Chạy lại") => (
+    <button className="btn-ghost" disabled={busy || run.state === "running"} onClick={() => act("rerun", { step })}>
+      🔁 {label}
+    </button>
+  );
+  if (run.state === "locked") return <p className="text-violet-900/60">Hoàn tất các bước trước để mở khóa bước này.</p>;
+
+  switch (stepKey) {
+    case "analyze":
+      return run.state === "done" ? <p>✅ Đã phân tích. {rerun("analyze", "Phân tích lại")}</p> : run.state === "running" ? null : rerun("analyze", "Chạy phân tích");
+    case "blueprint":
+      return run.state === "running" ? null : rerun("blueprint", run.state === "done" ? "Lập lại Blueprint" : "Lập Blueprint");
+    case "build":
+      return run.state === "running" ? null : rerun("build", run.state === "done" ? "Sinh lại app" : "Sinh app");
+    case "brief_review":
+      if (!brief) return null;
+      return (
+        <div className="space-y-3">
+          {brief.domainProfile && (
+            <div className="rounded-xl bg-violet-50 p-3 text-sm">
+              <b>Phân tích domain:</b> ngành {brief.domainProfile.industry}; từ khóa {brief.domainProfile.keywords?.join(", ")}
+              <ul className="mt-1 list-disc pl-5">
+                {brief.domainProfile.concepts?.map((c) => <li key={c.name}><b>{c.name}</b>: {c.description}</li>)}
+              </ul>
+            </div>
+          )}
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="Tên app" value={brief.appName} onChange={(v) => setBrief({ ...brief, appName: v })} />
+            <Field label="Khẩu hiệu" value={brief.tagline} onChange={(v) => setBrief({ ...brief, tagline: v })} />
+            <Field label="Mục tiêu" value={brief.goal} onChange={(v) => setBrief({ ...brief, goal: v })} />
+            <Field label="Đối tượng" value={brief.audience} onChange={(v) => setBrief({ ...brief, audience: v })} />
+            <Field label="Cách dùng Pi" value={brief.piUsage} onChange={(v) => setBrief({ ...brief, piUsage: v })} />
+            <Field label="Phong cách" value={brief.style} onChange={(v) => setBrief({ ...brief, style: v })} />
+          </div>
+          <div>
+            <label className="label">Tính năng (mỗi dòng một tính năng)</label>
+            <textarea className="input min-h-28" value={brief.features.join("\n")} onChange={(e) => setBrief({ ...brief, features: e.target.value.split("\n") })} />
+          </div>
+          <p className="text-sm">Loại app (Skill): <b>{brief.suggestedSkills.join(", ")}</b></p>
+          <div className="flex gap-2">
+            <button className="btn" disabled={busy} onClick={() => act("brief_review", { brief: { ...brief, features: brief.features.filter((f) => f.trim()) } })}>
+              Duyệt & lập Blueprint →
+            </button>
+            {rerun("analyze", "Phân tích lại")}
+          </div>
+        </div>
+      );
+    case "blueprint_review": {
+      const bp = p.blueprint;
+      if (!bp) return null;
+      return (
+        <div className="space-y-3 text-sm">
+          <p>Skill: {bp.skills.map((s) => <span key={s} className="mr-1 rounded bg-violet-100 px-1.5 py-0.5 text-xs">{s}</span>)}</p>
+          <div>
+            <b>Trang:</b>
+            <ul className="list-disc pl-5">{bp.pages.map((x) => <li key={x.id}>{x.title} — {x.purpose}</li>)}</ul>
+          </div>
+          {!!bp.products?.length && (
+            <div>
+              <b>Sản phẩm / gói:</b>
+              <ul className="list-disc pl-5">{bp.products.map((x) => <li key={x.id}>{x.name} — {x.pricePi} π</li>)}</ul>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <b>Màu:</b>
+            {Object.entries(bp.colors).map(([k, v]) => <span key={k} title={k} className="h-6 w-6 rounded border" style={{ background: v }} />)}
+          </div>
+          <p>Ước tính chi phí bước sinh app (AI hệ thống): ~<b>{bp.estimatedCredits}</b> credit.</p>
+          <div className="flex gap-2">
+            <button className="btn" disabled={busy} onClick={() => act("blueprint_review")}>Duyệt & sinh app →</button>
+            {rerun("blueprint", "Lập lại")}
+          </div>
+        </div>
+      );
+    }
+    case "qa": {
+      const ev = run.evidence as { checks?: { key: string; label: string; ok: boolean }[] } | undefined;
+      return (
+        <div className="space-y-3 text-sm">
+          <ul>{ev?.checks?.map((c) => <li key={c.key}>{c.ok ? "✅" : "❌"} {c.label}</li>)}</ul>
+          {run.state !== "done" && (
+            <div className="flex gap-2">
+              <button className="btn" disabled={busy} onClick={() => act("qa")}>Kiểm tra lại</button>
+              {rerun("build", "Sinh lại app")}
+            </div>
+          )}
+          {run.state !== "done" && <p className="text-violet-900/60">Mẹo: mở tab “Chỉnh sửa bằng chat” và yêu cầu AI sửa các mục ❌.</p>}
+        </div>
+      );
+    }
+    case "preview_review":
+      return (
+        <div className="space-y-2 text-sm">
+          <p>Xem bản preview bên dưới (đăng nhập & thanh toán được giả lập). Muốn sửa gì, hãy dùng tab “Chỉnh sửa bằng chat”.</p>
+          {run.state !== "done" && <button className="btn" disabled={busy} onClick={() => act("preview_review")}>Tôi hài lòng — sang bước Testnet →</button>}
+        </div>
+      );
+    case "mainnet_checklist":
+      return (
+        <div className="space-y-3 text-sm">
+          {d.guides.mainnet_checklist && <GuideCardView guide={d.guides.mainnet_checklist} hideConfirm />}
+          <ul className="space-y-1.5">
+            {d.checklist.items.map((c) => (
+              <li key={c.key} className="flex items-start gap-2">
+                {c.auto ? (
+                  <span>{d.checklist.auto[c.key] ? "✅" : "❌"}</span>
+                ) : (
+                  <input type="checkbox" className="mt-1" checked={!!manual[c.key]} onChange={(e) => setManual({ ...manual, [c.key]: e.target.checked })} />
+                )}
+                <span>{c.label} {c.auto && <span className="text-xs text-violet-900/40">(tự động)</span>}</span>
+              </li>
+            ))}
+          </ul>
+          {run.state !== "done" && <button className="btn" disabled={busy} onClick={() => act("mainnet_checklist", { checklist: manual })}>Kiểm tra checklist</button>}
+        </div>
+      );
+    case "launch":
+      return (
+        <div className="space-y-2 text-sm">
+          <p>🎉 App của bạn đang chạy. Tiếp tục cải tiến qua chat; mỗi thay đổi tự cập nhật bản Testnet, và bạn chủ động phát hành lên Mainnet ở tab “Phiên bản”.</p>
+          <p>Mainnet: <a className="text-violet-700 underline" href={d.urls.mainnet} target="_blank">{d.urls.mainnet}</a></p>
+          {run.state !== "done" && <button className="btn" disabled={busy} onClick={() => act("launch")}>Đánh dấu đã phát hành</button>}
+        </div>
+      );
+    default: {
+      const g = d.guides[stepKey];
+      if (!g) return null;
+      return run.state === "done" ? (
+        <p className="text-sm">✅ Đã hoàn tất bước này.</p>
+      ) : (
+        <GuideCardView guide={g} busy={busy} onConfirm={(values) => act(stepKey, values)} />
+      );
+    }
+  }
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <input className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function Chat({ d, id, reload, setBusy }: { d: Data; id: string; reload: () => Promise<unknown>; setBusy: (b: boolean) => void }) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  if (!d.project.versions.length) return <p className="text-violet-900/60">Chỉnh sửa bằng chat sẽ mở sau khi app được sinh.</p>;
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setBusy(true);
+    setErr("");
+    try {
+      await api(`/api/projects/${id}/chat`, { instruction: text });
+      setText("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(false);
+      setBusy(false);
+      await reload();
+      refreshMe();
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <div className="max-h-80 space-y-2 overflow-y-auto">
+        {d.project.chat.map((m, i) => (
+          <div key={i} className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "ml-auto bg-violet-700 text-white" : "bg-violet-50"}`}>{m.text}</div>
+        ))}
+        {!d.project.chat.length && <p className="text-sm text-violet-900/50">VD: “Đổi màu chủ đạo sang xanh lá”, “Thêm trang đặt lịch”, “Viết lại phần giới thiệu ngắn gọn hơn”.</p>}
+      </div>
+      <form onSubmit={send} className="flex gap-2">
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Bạn muốn thay đổi gì?" disabled={sending} />
+        <button className="btn" disabled={sending || !text.trim()}>{sending ? "AI đang sửa…" : "Gửi"}</button>
+      </form>
+      {err && <p className="text-sm text-red-600">{err}</p>}
+    </div>
+  );
+}
+
+function BriefView({ p }: { p: Project }) {
+  return (
+    <div className="grid gap-4 text-sm md:grid-cols-2">
+      <div>
+        <h3 className="mb-1 font-semibold">Ý tưởng gốc</h3>
+        <p className="text-violet-900/70">{p.idea}</p>
+        {p.brief && <pre className="mt-3 overflow-auto rounded-xl bg-violet-50 p-3 text-xs">{JSON.stringify(p.brief, null, 2)}</pre>}
+      </div>
+      <div>
+        <h3 className="mb-1 font-semibold">Blueprint</h3>
+        {p.blueprint ? <pre className="overflow-auto rounded-xl bg-violet-50 p-3 text-xs">{JSON.stringify(p.blueprint, null, 2)}</pre> : <p className="text-violet-900/60">Chưa có.</p>}
+      </div>
+    </div>
+  );
+}
+
+function Versions({ d, id, reload }: { d: Data; id: string; reload: () => Promise<unknown> }) {
+  const [err, setErr] = useState("");
+  const p = d.project;
+  const set = async (version: number, publishTo?: "mainnet") => {
+    setErr("");
+    if (publishTo && !confirm(`Phát hành v${version} lên Mainnet? Người dùng thật sẽ thấy phiên bản này.`)) return;
+    try {
+      await api(`/api/projects/${id}/version`, { version, publishTo });
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="space-y-2 text-sm">
+      {err && <p className="text-red-600">{err}</p>}
+      {[...p.versions].reverse().map((v) => (
+        <div key={v.version} className="flex flex-wrap items-center gap-2 rounded-xl border border-violet-100 p-3">
+          <b>v{v.version}</b>
+          {v.version === p.currentVersion && <span className="rounded bg-violet-100 px-1.5 text-xs">hiện tại</span>}
+          {p.deployments.testnet?.version === v.version && <span className="rounded bg-amber-100 px-1.5 text-xs">Testnet</span>}
+          {p.deployments.mainnet?.version === v.version && <span className="rounded bg-green-100 px-1.5 text-xs">Mainnet</span>}
+          <span className="flex-1 text-violet-900/70">{v.changelog}</span>
+          <span className="text-xs text-violet-900/40">{new Date(v.createdAt).toLocaleString("vi-VN")}</span>
+          {v.version !== p.currentVersion && <button className="btn-ghost !py-1" onClick={() => set(v.version)}>Quay lui</button>}
+          {p.deployments.mainnet && p.deployments.mainnet.version !== v.version && (
+            <button className="btn !py-1" onClick={() => set(v.version, "mainnet")}>Phát hành Mainnet</button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
