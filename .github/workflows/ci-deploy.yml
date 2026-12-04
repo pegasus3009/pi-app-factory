@@ -33,6 +33,8 @@ jobs:
           cache: npm
           cache-dependency-path: pi-app-factory/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # Sinh kiểu RouteContext/PageProps vào .next/types (bản checkout mới chưa có)
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npx eslint src
       - run: npm run build
