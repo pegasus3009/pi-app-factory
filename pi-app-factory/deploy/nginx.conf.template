@@ -41,6 +41,9 @@ server {
         proxy_set_header X-Forwarded-Host $host;
         # KHÔNG gửi X-Forwarded-Proto: Next.js sẽ coi rewrite subdomain (src/proxy.ts)
         # là https://localhost:3000 — một đích "bên ngoài" — và lỗi 500 (EPROTO).
+        # Cloudflare tự gắn X-Forwarded-Proto: https, nên phải xóa hẳn (chuỗi rỗng = không gửi).
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_set_header X-Forwarded-Port "";
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_read_timeout 300s;
