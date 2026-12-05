@@ -3,7 +3,7 @@
 #   VPS_HOST         IP hoặc tên máy chủ
 #   VPS_USER         user SSH (root hoặc user có sudo không cần mật khẩu)
 #   VPS_SSH_KEY      private key SSH dành riêng cho GitHub Actions
-#   VPS_KNOWN_HOSTS  kết quả lệnh: ssh-keyscan -H <VPS_HOST>
+#   VPS_KNOWN_HOSTS  (tùy chọn) khóa host bổ sung; khóa host của VPS đã có trong .github/vps_known_hosts
 #   VPS_PORT         (tùy chọn) cổng SSH, mặc định 22
 name: CI & Deploy
 
@@ -67,9 +67,15 @@ jobs:
         if: env.HAS_VPS == 'true'
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
-          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          # tr -d '\r': secret dán từ Windows có thể mang CRLF làm SSH không đọc được
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          # Khóa host công khai của VPS (không bí mật) lưu trong repo; secret VPS_KNOWN_HOSTS là tùy chọn
+          { cat .github/vps_known_hosts; printf '%s\n' "$VPS_KNOWN_HOSTS"; } | tr -d '\r' | sed 's/^[[:space:]]*//' > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+          ssh-keygen -y -f ~/.ssh/id_deploy > /dev/null || { echo "::error::VPS_SSH_KEY không phải private key hợp lệ"; exit 1; }
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
 
       - name: Deploy
         if: env.HAS_VPS == 'true'
