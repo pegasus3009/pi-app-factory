@@ -2,7 +2,7 @@
 # Secrets cần đặt trong GitHub: Settings → Secrets and variables → Actions
 #   VPS_HOST         IP hoặc tên máy chủ
 #   VPS_USER         user SSH (root hoặc user có sudo không cần mật khẩu)
-#   VPS_SSH_KEY      private key SSH dành riêng cho GitHub Actions
+#   VPS_SSH_KEY      private key SSH dành riêng cho GitHub Actions (PEM, hoặc base64 một dòng)
 #   VPS_KNOWN_HOSTS  (tùy chọn) khóa host bổ sung; khóa host của VPS đã có trong .github/vps_known_hosts
 #   VPS_PORT         (tùy chọn) cổng SSH, mặc định 22
 name: CI & Deploy
@@ -68,7 +68,12 @@ jobs:
         run: |
           install -m 700 -d ~/.ssh
           # tr -d '\r': secret dán từ Windows có thể mang CRLF làm SSH không đọc được
-          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          # Nhận cả dạng PEM nhiều dòng lẫn base64 một dòng (an toàn hơn khi dán)
+          if printf '%s' "$VPS_SSH_KEY" | grep -q -- '-----BEGIN'; then
+            printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          else
+            printf '%s' "$VPS_SSH_KEY" | tr -d ' \r\n' | base64 -d | tr -d '\r' > ~/.ssh/id_deploy
+          fi
           # Khóa host công khai của VPS (không bí mật) lưu trong repo; secret VPS_KNOWN_HOSTS là tùy chọn
           { cat .github/vps_known_hosts; printf '%s\n' "$VPS_KNOWN_HOSTS"; } | tr -d '\r' | sed 's/^[[:space:]]*//' > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
