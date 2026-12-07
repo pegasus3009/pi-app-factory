@@ -1,0 +1,20 @@
+services:
+  pi-app-factory:
+    image: node:20-bookworm-slim
+    working_dir: /opt/pi-app-factory
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SESSION_SECRET: ${SESSION_SECRET:-replace-before-production}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-replace-before-production}
+      PI_API_KEY: ${PI_API_KEY:-}
+      PI_NETWORK: ${PI_NETWORK:-testnet}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Pi App Factory}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-http://localhost:3000}
+    command: >-
+      sh -c "apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* && rm -rf /opt/pi-app-factory && git clone --depth 1 https://github.com/pegasus3009/pi-app-factory.git /opt/pi-app-factory/repository && cd /opt/pi-app-factory/repository/pi-app-factory && npm ci && npm run build && npm run start"
