@@ -12,6 +12,7 @@ export interface Me {
     topupEnabled: boolean;
     systemModel: string;
     systemAIEnabled: boolean;
+    oauth: { clientId: string; hosts: string[] } | null;
   };
   balance?: number;
   ledger?: { id: string; delta: number; reason: string; createdAt: string }[];

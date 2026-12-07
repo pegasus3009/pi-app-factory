@@ -13,6 +13,7 @@ export const GET = handle(async () => {
     topupEnabled: Boolean(config.studioPiApiKey),
     systemModel: config.systemModel,
     systemAIEnabled: Boolean(process.env.ANTHROPIC_API_KEY),
+    oauth: config.piOAuthClientId ? { clientId: config.piOAuthClientId, hosts: config.piOAuthHosts } : null,
   };
   if (!user) return { user: null, settings };
   const ai = await getAIConfig(user.id);

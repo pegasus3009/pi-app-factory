@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { useMe, refreshMe } from "@/components/useMe";
+import PiLoginButton from "@/components/PiLoginButton";
 
 interface Row {
   id: string;
@@ -44,8 +45,14 @@ export default function Dashboard() {
 
   if (me && !me.user) {
     return (
-      <div className="card">
-        Bạn chưa đăng nhập. <Link className="text-violet-700 underline" href="/">Đăng nhập</Link>
+      <div className="card space-y-3">
+        <p>Bạn chưa đăng nhập. / You are not signed in.</p>
+        <PiLoginButton me={me} className="rounded-xl bg-violet-700 px-5 py-3 font-semibold text-white disabled:opacity-60" />
+        <p className="text-sm">
+          <Link className="text-violet-700 underline" href="/">
+            Về trang chủ / Home
+          </Link>
+        </p>
       </div>
     );
   }

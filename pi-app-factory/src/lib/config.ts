@@ -12,6 +12,13 @@ export const config = {
   // API key của chính Pi App Factory (dùng cho luồng nạp credit)
   studioPiApiKey: process.env.PI_API_KEY || "",
   studioPiSandbox: process.env.NEXT_PUBLIC_PI_SANDBOX === "true",
+  // Pi Sign-in (OAuth implicit) cho trình duyệt thường. Client ID là mã CÔNG KHAI do Portal cấp.
+  // Redirect URI đăng ký trên Portal phải là https://<host>/auth/pi/callback với host thuộc piOAuthHosts.
+  piOAuthClientId: process.env.PI_OAUTH_CLIENT_ID ?? "j9fYsWskKvtoW7D2N-2Q-8EmitTEuOHMlmYivnpGW3M",
+  piOAuthHosts: (process.env.PI_OAUTH_HOSTS ?? "studio.topfine.io")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
 
   // AI hệ thống (System AI)
   systemModel: process.env.SYSTEM_AI_MODEL || "claude-opus-5-5",

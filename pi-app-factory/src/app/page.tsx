@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useMe, refreshMe } from "@/components/useMe";
-import { api, piLogin } from "@/lib/client";
+import { api } from "@/lib/client";
+import PiLoginButton from "@/components/PiLoginButton";
 
 const STEPS = [
   ["💡", "Ý tưởng", "Nhập ý tưởng hoặc domain .pi"],
@@ -49,9 +50,7 @@ export default function Home() {
               Vào bảng điều khiển →
             </Link>
           ) : (
-            <button disabled={busy} onClick={() => login(() => piLogin(me?.settings.sandbox ?? false))} className="rounded-xl bg-white px-5 py-3 font-semibold text-violet-800 disabled:opacity-60">
-              {busy ? "Đang đăng nhập…" : "Đăng nhập với Pi"}
-            </button>
+            <PiLoginButton me={me} className="rounded-xl bg-white px-5 py-3 font-semibold text-violet-800 disabled:opacity-60" />
           )}
         </div>
         {!me?.user && me?.settings.allowDevLogin && (
