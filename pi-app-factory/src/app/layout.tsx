@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
   title: "Pi App Factory — Tạo Pi App bằng AI",
@@ -20,6 +21,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="mx-auto max-w-6xl px-4 py-6">
           <Suspense fallback={<div className="card">Đang tải…</div>}>{children}</Suspense>
         </main>
+        <Suspense>
+          <Footer />
+        </Suspense>
       </body>
     </html>
   );
