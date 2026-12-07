@@ -19,12 +19,16 @@ export default function PiLoginButton({ me, className, next = "/dashboard" }: { 
     () => true,
     () => false,
   );
-  const mode: "sdk" | "oauth" | null = !me || !mounted ? null : !isPiBrowser() && oauthAvailable(me.settings.oauth) ? "oauth" : "sdk";
+  // Ưu tiên Pi Sign-in (OAuth) ở mọi trình duyệt, kể cả Pi Browser, khi domain đã đăng ký redirect URI.
+  // Pi SDK vẫn có ở nút phụ trong Pi Browser (cần cho thanh toán Pi).
+  const oauthOk = !!me && mounted && oauthAvailable(me.settings.oauth);
+  const mode: "sdk" | "oauth" | null = !me || !mounted ? null : oauthOk ? "oauth" : "sdk";
+  const showSdkAlt = oauthOk && isPiBrowser();
 
-  const click = async () => {
+  const click = async (use: "sdk" | "oauth" | null = mode) => {
     if (!me) return;
     setErr("");
-    if (mode === "oauth" && me.settings.oauth) {
+    if (use === "oauth" && me.settings.oauth) {
       setBusy(true);
       piOAuthSignIn(me.settings.oauth.clientId, next);
       return;
@@ -43,10 +47,15 @@ export default function PiLoginButton({ me, className, next = "/dashboard" }: { 
 
   return (
     <div className="space-y-2">
-      <button disabled={busy || !mode} onClick={click} className={className}>
+      <button disabled={busy || !mode} onClick={() => click()} className={className}>
         {busy ? "Đang đăng nhập…" : mode === "oauth" ? "Đăng nhập bằng Pi" : "Đăng nhập với Pi"}
       </button>
-      {mode === "oauth" && <p className="text-xs opacity-80">Bạn sẽ xác nhận đăng nhập trong ứng dụng Pi Browser. / You will confirm in Pi Browser.</p>}
+      {mode === "oauth" && !isPiBrowser() && <p className="text-xs opacity-80">Bạn sẽ xác nhận đăng nhập trong ứng dụng Pi Browser. / You will confirm in Pi Browser.</p>}
+      {showSdkAlt && (
+        <button type="button" disabled={busy} onClick={() => click("sdk")} className="block text-xs underline opacity-80">
+          Đăng nhập qua Pi SDK (cách cũ) / Sign in with Pi SDK
+        </button>
+      )}
       {err && <p className="rounded-lg bg-white/15 px-3 py-2 text-sm">{err}</p>}
     </div>
   );
