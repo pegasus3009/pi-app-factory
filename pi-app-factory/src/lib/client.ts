@@ -61,16 +61,27 @@ const onIncomplete = (p: { identifier: string }) => {
   api("/api/credits/payments/incomplete", { paymentId: p.identifier }).catch(() => undefined);
 };
 
+/** Pi.authenticate có thể treo vô hạn (sai App URL trên Portal, chưa xác minh domain, sai sandbox) → báo lỗi rõ ràng. */
+function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(msg)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+const AUTH_TIMEOUT_MSG =
+  "Pi không phản hồi khi đăng nhập. Kiểm tra trên Pi Developer Portal: App URL đúng domain này, domain đã xác minh (validation-key.txt), và mở trong Pi Browser. / Pi did not respond: check the App URL and domain verification on the Pi Developer Portal.";
+
 export async function piLogin(sandbox: boolean) {
   const Pi = await loadPi(sandbox);
-  const auth = await Pi.authenticate(["username", "payments"], onIncomplete);
+  const auth = await withTimeout(Pi.authenticate(["username", "payments"], onIncomplete), 30000, AUTH_TIMEOUT_MSG);
   return api("/api/auth/pi", { accessToken: auth.accessToken });
 }
 
 /** Nạp credit bằng Pi (User-to-App). */
 export async function piTopUp(sandbox: boolean, amount: number): Promise<{ credits: number }> {
   const Pi = await loadPi(sandbox);
-  await Pi.authenticate(["username", "payments"], onIncomplete);
+  await withTimeout(Pi.authenticate(["username", "payments"], onIncomplete), 30000, AUTH_TIMEOUT_MSG);
   return new Promise((resolve, reject) => {
     Pi.createPayment(
       { amount, memo: `Nạp credit Pi App Factory`, metadata: { kind: "credit_topup" } },
