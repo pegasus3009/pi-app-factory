@@ -98,3 +98,69 @@ export async function piTopUp(sandbox: boolean, amount: number): Promise<{ credi
     );
   });
 }
+
+/* ---------- Pi Sign-in (OAuth implicit) cho trình duyệt thường ---------- */
+// Tài liệu: https://github.com/pi-apps/pi-platform-docs/blob/master/pi-sign-in.md
+
+const OAUTH_STATE_KEY = "paf_pi_oauth_state";
+const OAUTH_NEXT_KEY = "paf_pi_oauth_next";
+
+export const isPiBrowser = () => typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
+
+/** Có dùng được Pi Sign-in trên domain hiện tại không (redirect URI chỉ hợp lệ trên host đã đăng ký). */
+export function oauthAvailable(oauth: { clientId: string; hosts: string[] } | null | undefined) {
+  if (!oauth?.clientId || typeof location === "undefined") return false;
+  return oauth.hosts.includes(location.hostname.toLowerCase());
+}
+
+export function piOAuthRedirectUri() {
+  return `${location.origin}/auth/pi/callback`;
+}
+
+/** Chuyển sang trang đăng nhập của Pi (accounts.pinet.com). */
+export function piOAuthSignIn(clientId: string, next = "/dashboard") {
+  const state = crypto.randomUUID();
+  try {
+    sessionStorage.setItem(OAUTH_STATE_KEY, state);
+    sessionStorage.setItem(OAUTH_NEXT_KEY, next);
+  } catch {
+    /* sessionStorage bị chặn: vẫn tiếp tục, callback sẽ báo lỗi state */
+  }
+  const url = new URL("https://accounts.pinet.com/oauth/authorize");
+  url.searchParams.set("response_type", "token");
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", piOAuthRedirectUri());
+  url.searchParams.set("scope", "username");
+  url.searchParams.set("state", state);
+  window.location.assign(url.toString());
+}
+
+const OAUTH_ERRORS: Record<string, string> = {
+  access_denied: "Bạn đã từ chối cấp quyền. / You declined the request.",
+  expired: "Yêu cầu đăng nhập đã hết hạn, vui lòng thử lại. / The sign-in request expired.",
+  cancelled: "Bạn đã hủy đăng nhập. / Sign-in was cancelled.",
+  server_error: "Máy chủ Pi gặp lỗi, vui lòng thử lại sau. / Pi server error.",
+};
+
+/** Xử lý fragment trả về ở /auth/pi/callback; trả về đường dẫn cần chuyển tới. */
+export async function piOAuthCallback(): Promise<string> {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  history.replaceState(null, "", window.location.pathname); // xóa token khỏi thanh địa chỉ/lịch sử
+  let expected: string | null = null;
+  let next = "/dashboard";
+  try {
+    expected = sessionStorage.getItem(OAUTH_STATE_KEY);
+    next = sessionStorage.getItem(OAUTH_NEXT_KEY) || next;
+    sessionStorage.removeItem(OAUTH_STATE_KEY);
+    sessionStorage.removeItem(OAUTH_NEXT_KEY);
+  } catch {
+    /* bỏ qua */
+  }
+  if (!expected || params.get("state") !== expected) throw new Error("Phiên đăng nhập không hợp lệ (state không khớp), vui lòng thử lại. / State mismatch, please try again.");
+  const error = params.get("error");
+  if (error) throw new Error(OAUTH_ERRORS[error] ?? `Pi Sign-in lỗi: ${error}`);
+  const accessToken = params.get("access_token");
+  if (!accessToken) throw new Error("Không nhận được access token từ Pi. / No access token returned.");
+  await api("/api/auth/pi", { accessToken });
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+}
