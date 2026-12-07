@@ -1,0 +1,23 @@
+[Unit]
+Description=Pi App Factory — bản TESTNET (studio.<domain>, cổng 3001)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=piapp
+Group=piapp
+# Dùng chung bản build với bản chính; chỉ khác file env + thư mục dữ liệu
+WorkingDirectory=/opt/pi-app-factory/app
+EnvironmentFile=/etc/pi-app-factory/env-testnet
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3001
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/pi-app-factory-testnet /opt/pi-app-factory
+
+[Install]
+WantedBy=multi-user.target

@@ -178,3 +178,27 @@ ssh -t root@IP_VPS "bash /opt/pi-app-factory/app/deploy/setup-backup-repo.sh git
 - Trong lúc restart (deploy), các bước AI đang chạy dở sẽ bị ngắt. Người dùng bấm **Chạy lại** ở bước đó.
 - Muốn chỉ cho Cloudflare truy cập vào máy chủ (chặn truy cập thẳng IP), có thể giới hạn cổng 443 trong `ufw` theo dải IP của Cloudflare (`https://www.cloudflare.com/ips/`). nginx hiện đã từ chối mọi host lạ.
 - Subdomain dành riêng cho Factory, không cấp cho app: `www, api, admin, studio, app, mail, static, cdn, a`.
+
+## 11. Chạy song song bản Testnet (studio.tenmien.com)
+
+Mỗi app trên Pi Developer Portal cần một URL riêng. Vì vậy Factory chạy **2 bản trên cùng VPS, dùng chung một bản build**:
+
+| | Testnet | Mainnet |
+|---|---|---|
+| Domain (App URL trên Portal) | `https://studio.tenmien.com` | `https://tenmien.com` |
+| Dịch vụ | `pi-app-factory-testnet` (cổng 3001) | `pi-app-factory` (cổng 3000) |
+| Cấu hình | `/etc/pi-app-factory/env-testnet` | `/etc/pi-app-factory/env` |
+| Dữ liệu | `/var/lib/pi-app-factory-testnet` | `/var/lib/pi-app-factory` |
+| App người dùng tạo ra | xem tại `studio.tenmien.com/a/<slug>` | `<slug>.tenmien.com`, `<slug>-test.tenmien.com` |
+
+Bật bản testnet (1 lần, sau khi đã deploy):
+
+```bash
+sudo bash /opt/pi-app-factory/app/deploy/setup-testnet.sh tenmien.com
+nano /etc/pi-app-factory/env-testnet   # PI_API_KEY, PI_VALIDATION_KEY của app TESTNET; ANTHROPIC_API_KEY nếu cần
+systemctl restart pi-app-factory-testnet
+```
+
+Bản chính chuyển sang mainnet khi app Mainnet trên Portal đã sẵn sàng: trong `/etc/pi-app-factory/env` đặt `PI_NETWORK=mainnet`, `PI_API_KEY` và `PI_VALIDATION_KEY` của app **Mainnet**, rồi `systemctl restart pi-app-factory`.
+
+Mỗi lần deploy, `remote-deploy.sh` khởi động lại cả hai bản. Sao lưu hằng ngày gồm cả dữ liệu và env của bản testnet. Cloudflare: bản ghi `*` đã phủ `studio`, chứng chỉ Origin `*.tenmien.com` dùng được luôn.

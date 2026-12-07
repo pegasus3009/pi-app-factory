@@ -29,6 +29,8 @@ chown -R piapp:piapp "$REL"
 echo "==> Chuyển sang bản mới & khởi động lại"
 ln -sfn "$REL" "$ROOT/app"
 systemctl restart pi-app-factory
+# Bản testnet (studio.<domain>) dùng chung bản build, nếu đã bật bằng setup-testnet.sh
+systemctl is-enabled --quiet pi-app-factory-testnet 2>/dev/null && systemctl restart pi-app-factory-testnet
 
 ok=0
 for i in $(seq 1 30); do
@@ -42,6 +44,7 @@ if [[ $ok -ne 1 ]]; then
     echo "==> Quay lui về $PREV"
     ln -sfn "$PREV" "$ROOT/app"
     systemctl restart pi-app-factory
+    systemctl is-enabled --quiet pi-app-factory-testnet 2>/dev/null && systemctl restart pi-app-factory-testnet
   fi
   exit 1
 fi
