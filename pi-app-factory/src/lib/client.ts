@@ -21,7 +21,8 @@ type PiPaymentCallbacks = {
   onError: (error: Error) => void;
 };
 interface PiSDK {
-  init(o: { version: string; sandbox?: boolean }): void;
+  // SDK 2.0 mới trả về Promise; phải đợi xong mới gọi authenticate
+  init(o: { version: string; sandbox?: boolean }): void | Promise<unknown>;
   authenticate(
     scopes: string[],
     onIncomplete: (p: { identifier: string }) => void,
@@ -39,15 +40,21 @@ let sdkPromise: Promise<PiSDK> | null = null;
 export function loadPi(sandbox: boolean): Promise<PiSDK> {
   if (sdkPromise) return sdkPromise;
   sdkPromise = new Promise((resolve, reject) => {
-    const done = () => {
-      if (!window.Pi) return reject(new Error("Không tải được Pi SDK"));
-      window.Pi.init({ version: "2.0", sandbox });
-      resolve(window.Pi);
+    const done = async () => {
+      const Pi = window.Pi;
+      if (!Pi) return reject(new Error("Không tải được Pi SDK"));
+      try {
+        await Pi.init({ version: "2.0", sandbox });
+        resolve(Pi);
+      } catch (e) {
+        sdkPromise = null;
+        reject(new Error(`Pi.init lỗi: ${e instanceof Error ? e.message : String(e)}`));
+      }
     };
-    if (window.Pi) return done();
+    if (window.Pi) return void done();
     const s = document.createElement("script");
     s.src = "https://sdk.minepi.com/pi-sdk.js";
-    s.onload = done;
+    s.onload = () => void done();
     s.onerror = () => {
       sdkPromise = null;
       reject(new Error("Không tải được Pi SDK — hãy mở trong Pi Browser"));

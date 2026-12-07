@@ -19,11 +19,11 @@ export default function PiLoginButton({ me, className, next = "/dashboard" }: { 
     () => true,
     () => false,
   );
-  // Ưu tiên Pi Sign-in (OAuth) ở mọi trình duyệt, kể cả Pi Browser, khi domain đã đăng ký redirect URI.
-  // Pi SDK vẫn có ở nút phụ trong Pi Browser (cần cho thanh toán Pi).
-  const oauthOk = !!me && mounted && oauthAvailable(me.settings.oauth);
+  // Pi Browser: Pi Sign-in (OAuth) CHƯA được Pi hỗ trợ bên trong Pi Browser → dùng Pi SDK.
+  // Trình duyệt thường: Pi Sign-in (OAuth) khi domain đã đăng ký redirect URI.
+  const inPi = mounted && isPiBrowser();
+  const oauthOk = !!me && mounted && !inPi && oauthAvailable(me.settings.oauth);
   const mode: "sdk" | "oauth" | null = !me || !mounted ? null : oauthOk ? "oauth" : "sdk";
-  const showSdkAlt = oauthOk && isPiBrowser();
 
   const click = async (use: "sdk" | "oauth" | null = mode) => {
     if (!me) return;
@@ -50,11 +50,9 @@ export default function PiLoginButton({ me, className, next = "/dashboard" }: { 
       <button disabled={busy || !mode} onClick={() => click()} className={className}>
         {busy ? "Đang đăng nhập…" : mode === "oauth" ? "Đăng nhập bằng Pi" : "Đăng nhập với Pi"}
       </button>
-      {mode === "oauth" && !isPiBrowser() && <p className="text-xs opacity-80">Bạn sẽ xác nhận đăng nhập trong ứng dụng Pi Browser. / You will confirm in Pi Browser.</p>}
-      {showSdkAlt && (
-        <button type="button" disabled={busy} onClick={() => click("sdk")} className="block text-xs underline opacity-80">
-          Đăng nhập qua Pi SDK (cách cũ) / Sign in with Pi SDK
-        </button>
+      {mode === "oauth" && <p className="text-xs opacity-80">Bạn sẽ xác nhận đăng nhập trong ứng dụng Pi Browser. / You will confirm in Pi Browser.</p>}
+      {err && inPi && oauthAvailable(me?.settings.oauth) && (
+        <p className="text-xs opacity-80">Mẹo: mở trang này bằng Chrome và bấm «Đăng nhập bằng Pi». / Tip: open this page in Chrome and use «Đăng nhập bằng Pi».</p>
       )}
       {err && <p className="rounded-lg bg-white/15 px-3 py-2 text-sm">{err}</p>}
     </div>
