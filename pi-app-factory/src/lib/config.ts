@@ -14,7 +14,7 @@ export const config = {
   studioPiSandbox: process.env.NEXT_PUBLIC_PI_SANDBOX === "true",
   // Pi Sign-in (OAuth implicit) cho trình duyệt thường. Client ID là mã CÔNG KHAI do Portal cấp.
   // Redirect URI đăng ký trên Portal phải là https://<host>/auth/pi/callback với host thuộc piOAuthHosts.
-  piOAuthClientId: process.env.PI_OAUTH_CLIENT_ID ?? "j9fYsWskKvtoW7D2N-2Q-8EmitTEuOHMlmYivnpGW3M",
+  piOAuthClientId: process.env.PI_OAUTH_CLIENT_ID ?? "j9fYsWskKvtoW7D2N-2Q-8EmitTEuOHMImYivnpGW3M",
   piOAuthHosts: (process.env.PI_OAUTH_HOSTS ?? "studio.topfine.io")
     .split(",")
     .map((h) => h.trim().toLowerCase())
