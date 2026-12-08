@@ -125,6 +125,12 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
     cost = config.byokFeeCredits;
   } else {
     provider = "system";
+    if (!process.env.ANTHROPIC_API_KEY) {
+      throw new HttpError(
+        503,
+        "AI hệ thống chưa được bật (máy chủ chưa có ANTHROPIC_API_KEY). Vào «AI & Credit» → chọn AI riêng (BYOK) với khóa của bạn, hoặc nhờ quản trị thêm khóa. Không bị trừ credit. / System AI is not configured yet; use BYOK in «AI & Credit».",
+      );
+    }
     await requireBalance(i.userId, i.minCredits ?? 5);
     r = await callAnthropic(undefined, config.systemModel, i);
     cost = systemCostCredits(r.tokensIn, r.tokensOut);
