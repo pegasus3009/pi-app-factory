@@ -110,7 +110,6 @@ export async function piTopUp(sandbox: boolean, amount: number): Promise<{ credi
 // Tài liệu: https://github.com/pi-apps/pi-platform-docs/blob/master/pi-sign-in.md
 
 const OAUTH_STATE_KEY = "paf_pi_oauth_state";
-const OAUTH_NEXT_KEY = "paf_pi_oauth_next";
 
 export const isPiBrowser = () => typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
 
@@ -127,11 +126,11 @@ export function piOAuthRedirectUri() {
 /** Chuyển sang trang đăng nhập của Pi (accounts.pinet.com). */
 export function piOAuthSignIn(clientId: string, next = "/dashboard") {
   const state = crypto.randomUUID();
+  // localStorage (không phải sessionStorage): khi Pi Browser trả về, điện thoại có thể mở callback ở TAB MỚI.
   try {
-    sessionStorage.setItem(OAUTH_STATE_KEY, state);
-    sessionStorage.setItem(OAUTH_NEXT_KEY, next);
+    localStorage.setItem(OAUTH_STATE_KEY, JSON.stringify({ state, next, at: Date.now() }));
   } catch {
-    /* sessionStorage bị chặn: vẫn tiếp tục, callback sẽ báo lỗi state */
+    /* bị chặn: callback sẽ báo lỗi state */
   }
   const url = new URL("https://accounts.pinet.com/oauth/authorize");
   url.searchParams.set("response_type", "token");
@@ -156,14 +155,18 @@ export async function piOAuthCallback(): Promise<string> {
   let expected: string | null = null;
   let next = "/dashboard";
   try {
-    expected = sessionStorage.getItem(OAUTH_STATE_KEY);
-    next = sessionStorage.getItem(OAUTH_NEXT_KEY) || next;
-    sessionStorage.removeItem(OAUTH_STATE_KEY);
-    sessionStorage.removeItem(OAUTH_NEXT_KEY);
+    const raw = localStorage.getItem(OAUTH_STATE_KEY);
+    localStorage.removeItem(OAUTH_STATE_KEY);
+    const saved = raw ? (JSON.parse(raw) as { state?: string; next?: string; at?: number }) : null;
+    // state chỉ có hiệu lực 15 phút
+    if (saved?.state && typeof saved.at === "number" && Date.now() - saved.at < 15 * 60 * 1000) {
+      expected = saved.state;
+      next = saved.next || next;
+    }
   } catch {
     /* bỏ qua */
   }
-  if (!expected || params.get("state") !== expected) throw new Error("Phiên đăng nhập không hợp lệ (state không khớp), vui lòng thử lại. / State mismatch, please try again.");
+  if (!expected || params.get("state") !== expected) throw new Error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng bấm Đăng nhập bằng Pi lại. / Sign-in session invalid or expired, please try again.");
   const error = params.get("error");
   if (error) throw new Error(OAUTH_ERRORS[error] ?? `Pi Sign-in lỗi: ${error}`);
   const accessToken = params.get("access_token");
