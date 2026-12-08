@@ -141,6 +141,11 @@ const OAUTH_STATE_KEY = "paf_pi_oauth_state";
 
 export const isPiBrowser = () => typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
 
+/** Điện thoại/máy tính bảng. Pi Sign-in (OAuth) từ trình duyệt thường trên CÙNG điện thoại bị lỗi phía Pi
+ * ("We couldn't load this sign-in", pi-platform-docs#649) → trên điện thoại hướng người dùng mở app trong Pi Browser. */
+export const isMobileDevice = () =>
+  typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
 /** Có dùng được Pi Sign-in trên domain hiện tại không (redirect URI chỉ hợp lệ trên host đã đăng ký). */
 export function oauthAvailable(oauth: { clientId: string; hosts: string[] } | null | undefined) {
   if (!oauth?.clientId || typeof location === "undefined") return false;
