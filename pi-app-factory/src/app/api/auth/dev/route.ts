@@ -8,6 +8,6 @@ export const POST = handle(async (req: Request) => {
   const name = (username || "").trim().replace(/[^\w.-]/g, "").slice(0, 30);
   if (!name) throw new HttpError(400, "Nhập tên người dùng");
   const user = await upsertUser(`dev:${name}`, name);
-  await setSession(user.id);
-  return { user };
+  const sessionToken = await setSession(user.id);
+  return { user, sessionToken };
 });

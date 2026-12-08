@@ -7,6 +7,6 @@ export const POST = handle(async (req: Request) => {
   if (!accessToken) throw new HttpError(400, "Thiếu accessToken");
   const me = await verifyAccessToken(accessToken);
   const user = await upsertUser(me.uid, me.username);
-  await setSession(user.id);
-  return { user };
+  const sessionToken = await setSession(user.id);
+  return { user, sessionToken };
 });

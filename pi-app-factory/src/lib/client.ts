@@ -1,14 +1,42 @@
 "use client";
 
+// Token phiên dự phòng (khi cookie bị chặn, ví dụ trong Pi Browser)
+const SESSION_KEY = "paf_session_token";
+const getToken = () => {
+  try {
+    return localStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+};
+const setToken = (t: string | null) => {
+  try {
+    if (t) localStorage.setItem(SESSION_KEY, t);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* localStorage bị chặn */
+  }
+};
+
 export async function api<T = unknown>(path: string, body?: unknown, method?: string): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = getToken();
+  if (token) headers["x-paf-session"] = token;
   const res = await fetch(path, {
     method: method ?? (body === undefined ? "GET" : "POST"),
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+    credentials: "include",
   });
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || `Lỗi ${res.status}`);
+  if (path === "/api/auth/logout") setToken(null);
+  if (!res.ok) {
+    if (res.status === 401 && token) setToken(null);
+    throw new Error(j.error || `Lỗi ${res.status}`);
+  }
+  if (typeof (j as { sessionToken?: unknown }).sessionToken === "string") setToken((j as { sessionToken: string }).sessionToken);
   return j as T;
 }
 
