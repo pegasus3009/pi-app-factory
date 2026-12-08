@@ -1,5 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { sign, unsign } from "./crypto";
 import { read, write, id, now } from "./db";
@@ -8,16 +8,25 @@ import type { User } from "./types";
 
 const COOKIE = "paf_session";
 
-export async function setSession(userId: string) {
+/** Header dự phòng khi trình duyệt chặn cookie (Pi Browser có thể mở app trong ngữ cảnh bên thứ ba). */
+export const SESSION_HEADER = "x-paf-session";
+
+/** Tạo phiên; trả về token đã ký để client lưu làm dự phòng cho cookie. */
+export async function setSession(userId: string): Promise<string> {
   const jar = await cookies();
   const exp = Date.now() + 1000 * 60 * 60 * 24 * 14;
-  jar.set(COOKIE, sign(`${userId}|${exp}`), {
+  const token = sign(`${userId}|${exp}`);
+  const prod = process.env.NODE_ENV === "production";
+  jar.set(COOKIE, token, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // Pi Browser có thể nhúng app như bên thứ ba: Lax sẽ bị bỏ → dùng None + Secure (+ Partitioned) khi chạy HTTPS
+    sameSite: prod ? "none" : "lax",
+    secure: prod,
+    partitioned: prod,
     path: "/",
     maxAge: 60 * 60 * 24 * 14,
   });
+  return token;
 }
 
 export async function clearSession() {
@@ -25,7 +34,7 @@ export async function clearSession() {
 }
 
 export async function currentUser(): Promise<User | null> {
-  const raw = (await cookies()).get(COOKIE)?.value;
+  const raw = (await cookies()).get(COOKIE)?.value || (await headers()).get(SESSION_HEADER) || undefined;
   if (!raw) return null;
   const v = unsign(raw);
   if (!v) return null;
