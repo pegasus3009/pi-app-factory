@@ -10,7 +10,7 @@ interface StepRun { key: string; state: State; error?: string; evidence?: Record
 interface StepDef { key: string; stage: string; title: string; kind: "AI" | "USER" | "VERIFY"; description: string; optional?: boolean }
 interface Brief {
   appName: string; tagline: string; goal: string; audience: string; features: string[]; piUsage: string; style: string;
-  suggestedSkills: string[]; policy: { allowed: boolean; reasons: string[] };
+  suggestedSkills: string[]; policy: { allowed: boolean; reasons: string[]; alternatives?: { title: string; direction: string; why: string }[] };
   domainProfile?: { keywords: string[]; industry: string; concepts: { name: string; description: string }[] };
 }
 interface Blueprint {
@@ -19,7 +19,7 @@ interface Blueprint {
   colors: Record<string, string>; estimatedCredits: number;
 }
 interface Project {
-  id: string; name: string; slug: string; idea: string; domainPi?: string; brief?: Brief; blueprint?: Blueprint;
+  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; brief?: Brief; blueprint?: Blueprint;
   versions: { version: number; changelog: string; createdAt: string; size: number }[]; currentVersion: number;
   steps: StepRun[]; deployments: Record<string, { hostSlug: string; version: number } | undefined>;
   chat: { role: string; text: string; at: string }[];
@@ -178,6 +178,7 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
   const p = d.project;
   const [brief, setBrief] = useState<Brief | undefined>(p.brief);
   const [manual, setManual] = useState<Record<string, boolean>>(d.checklist.saved || {});
+  const [direction, setDirection] = useState(p.direction ?? "");
   const rerun = (step: string, label = "Chạy lại") => (
     <button className="btn-ghost" disabled={busy || run.state === "running"} onClick={() => act("rerun", { step })}>
       🔁 {label}
@@ -186,8 +187,70 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
   if (run.state === "locked") return <p className="text-violet-900/60">Hoàn tất các bước trước để mở khóa bước này.</p>;
 
   switch (stepKey) {
-    case "analyze":
-      return run.state === "done" ? <p>✅ Đã phân tích. {rerun("analyze", "Phân tích lại")}</p> : run.state === "running" ? null : rerun("analyze", "Chạy phân tích");
+    case "analyze": {
+      if (run.state === "running") return null;
+      const blocked = run.state === "failed" && p.brief?.policy && !p.brief.policy.allowed;
+      const alts = blocked ? p.brief?.policy.alternatives ?? [] : [];
+      const redirectBox = (
+        <div className="space-y-3">
+          {alts.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">💡 Hướng đi an toàn AI gợi ý — chọn một / Pick a compliant direction:</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {alts.map((a) => (
+                  <button
+                    key={a.title}
+                    type="button"
+                    onClick={() => setDirection(a.direction)}
+                    className={`rounded-xl border p-3 text-left text-sm transition ${direction === a.direction ? "border-violet-600 bg-violet-50 ring-2 ring-violet-300" : "border-violet-200 hover:bg-violet-50"}`}
+                  >
+                    <b>{a.title}</b>
+                    <span className="mt-1 block">{a.direction}</span>
+                    {a.why && <span className="mt-1 block text-xs text-emerald-700">✔ {a.why}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <label className="block text-sm font-semibold">
+            ✍️ Định hướng nội dung của bạn / Your content direction
+            <textarea
+              className="input mt-1 min-h-28 font-normal"
+              value={direction}
+              onChange={(e) => setDirection(e.target.value)}
+              placeholder="Ví dụ: Website giáo dục về xác suất và thống kê cho học sinh, có quiz và bài học; người dùng trả Pi để mở khóa khóa học nâng cao."
+            />
+          </label>
+          <p className="text-xs text-violet-900/60">Mô tả app làm gì, cho ai và dùng Pi thế nào. Tránh cá cược, quay thưởng, đầu tư/làm giàu, mua bán Pi. / Describe what the app does, for whom, and how it uses Pi.</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn" disabled={busy || direction.trim().length < 10} onClick={() => act("redirect", { direction })}>
+              🔁 Phân tích lại theo định hướng này
+            </button>
+            {!blocked && rerun("analyze", run.state === "done" ? "Phân tích lại (giữ nguyên)" : "Chạy phân tích")}
+          </div>
+        </div>
+      );
+      if (blocked) return redirectBox;
+      if (run.state === "done")
+        return (
+          <div className="space-y-3">
+            <p>✅ Đã phân tích.{p.direction ? " Theo định hướng: " : ""}{p.direction && <i>{p.direction}</i>}</p>
+            <details>
+              <summary className="cursor-pointer text-sm text-violet-700">Đổi định hướng nội dung / Change direction</summary>
+              <div className="mt-2">{redirectBox}</div>
+            </details>
+          </div>
+        );
+      return (
+        <div className="space-y-3">
+          {rerun("analyze", "Chạy phân tích")}
+          <details>
+            <summary className="cursor-pointer text-sm text-violet-700">Thêm định hướng nội dung (tuỳ chọn) / Optional direction</summary>
+            <div className="mt-2">{redirectBox}</div>
+          </details>
+        </div>
+      );
+    }
     case "blueprint":
       return run.state === "running" ? null : rerun("blueprint", run.state === "done" ? "Lập lại Blueprint" : "Lập Blueprint");
     case "build":

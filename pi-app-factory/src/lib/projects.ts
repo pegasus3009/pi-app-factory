@@ -1,6 +1,6 @@
 import { read, write, id, now, audit } from "./db";
 import { initialSteps, setStep, resetFrom, MAINNET_CHECKLIST, stepDef } from "./pipeline";
-import { analyzeIdea, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
+import { analyzeIdea, suggestCompliantDirections, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
 import { encrypt } from "./crypto";
 import { HttpError } from "./session";
 import { config } from "./config";
@@ -99,10 +99,16 @@ export async function runAIStep(projectId: string, key: "analyze" | "blueprint" 
   try {
     if (key === "analyze") {
       const brief = await analyzeIdea(p);
+      if (!brief.policy.allowed) brief.policy.alternatives = await suggestCompliantDirections(p, brief.policy.reasons);
       await mutate(projectId, (x) => {
         x.brief = brief;
         if (!brief.policy.allowed) {
-          setStep(x, "analyze", "failed", { error: "Ý tưởng vi phạm chính sách: " + brief.policy.reasons.join("; ") });
+          setStep(x, "analyze", "failed", {
+            error:
+              "Ý tưởng vi phạm chính sách: " +
+              brief.policy.reasons.join("; ") +
+              (brief.policy.alternatives?.length ? " → Chọn một hướng đi an toàn bên dưới hoặc tự viết định hướng rồi phân tích lại." : ""),
+          });
         } else {
           x.name = brief.appName || x.name;
           setStep(x, "analyze", "done");
@@ -141,6 +147,19 @@ export async function runAIStep(projectId: string, key: "analyze" | "blueprint" 
 /** Hành động của người dùng ở các bước USER / VERIFY. */
 export async function userAction(userId: string, projectId: string, key: string, payload: Record<string, unknown> = {}) {
   const p = await getProject(userId, projectId);
+  if (key === "redirect") {
+    // Người dùng chọn/viết định hướng nội dung tuân thủ → phân tích lại
+    const direction = String(payload.direction ?? "").trim().slice(0, 1500);
+    if (direction.length < 10) throw new HttpError(400, "Hãy chọn hoặc viết định hướng (ít nhất vài câu).");
+    const s = p.steps.find((x) => x.key === "analyze");
+    if (s?.state === "running") throw new HttpError(409, "Bước này đang chạy");
+    await mutate(projectId, (x) => {
+      x.direction = direction;
+      resetFrom(x, "analyze");
+    });
+    startAIStep(userId, projectId, "analyze").catch(() => undefined);
+    return getProject(userId, projectId);
+  }
   if (key === "rerun") {
     const target = String(payload.step);
     if (!["analyze", "blueprint", "build"].includes(target)) throw new HttpError(400, "Bước không chạy lại được");

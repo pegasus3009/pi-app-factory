@@ -57,7 +57,14 @@ export interface IdeaBrief {
     industry: string;
     concepts: { name: string; description: string }[];
   };
-  policy: { allowed: boolean; reasons: string[] };
+  policy: { allowed: boolean; reasons: string[]; alternatives?: PolicyAlternative[] };
+}
+
+/** Hướng đi thay thế an toàn khi ý tưởng/domain vướng chính sách — người dùng chọn hoặc tự sửa. */
+export interface PolicyAlternative {
+  title: string;
+  direction: string;
+  why: string;
 }
 
 export interface Blueprint {
@@ -103,6 +110,8 @@ export interface Project {
   idea: string;
   domainPi?: string;
   language: string;
+  /** Định hướng nội dung người dùng chọn/viết để tránh vi phạm chính sách. */
+  direction?: string;
   brief?: IdeaBrief;
   blueprint?: Blueprint;
   versions: ProjectVersion[];

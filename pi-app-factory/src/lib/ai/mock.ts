@@ -1,5 +1,13 @@
 // AI giả lập (AI_MOCK=true) để chạy thử toàn bộ pipeline mà không tốn chi phí AI.
 export function mockGenerate(stage: string, prompt: string): string {
+  if (stage === "policy_redirect") {
+    return JSON.stringify({
+      alternatives: [
+        { title: "Học xác suất vui", direction: "Website giáo dục giải thích xác suất bằng mini quiz và mô phỏng. Người dùng ủng hộ Pi để mở thêm bài học.", why: "Nội dung giáo dục, không có giải thưởng." },
+        { title: "Tra cứu thống kê", direction: "Công cụ thống kê và biểu đồ dữ liệu công khai cho người học toán. Thanh toán Pi cho gói nâng cao.", why: "Chỉ cung cấp thông tin." },
+      ],
+    });
+  }
   if (stage === "analyze") {
     const name = prompt.match(/Domain \.pi: (\S+)/)?.[1]?.replace(/\.pi$/, "") ?? "Demo";
     return JSON.stringify({
