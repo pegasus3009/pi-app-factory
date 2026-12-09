@@ -1,7 +1,7 @@
 import { generate, extractJson, extractHtml } from "./providers";
 import { loadSkills, resolveSkills, suggestAppType } from "../skills";
 import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
-import type { Blueprint, IdeaBrief, Project } from "../types";
+import type { Blueprint, IdeaBrief, PolicyAlternative, Project } from "../types";
 import { HttpError } from "../session";
 
 const RUNTIME_CONTRACT = `
@@ -28,8 +28,15 @@ const DESIGN_RULES = `
 `;
 
 export async function analyzeIdea(p: Project): Promise<IdeaBrief> {
-  const input = [p.domainPi ? `Domain .pi: ${p.domainPi}` : "", `Ý tưởng: ${p.idea}`].filter(Boolean).join("\n");
-  const quick = quickPolicyCheck(input);
+  const input = [
+    p.domainPi ? `Domain .pi: ${p.domainPi}` : "",
+    `Ý tưởng: ${p.idea}`,
+    p.direction ? `Định hướng nội dung người dùng đã chọn (ƯU TIÊN, thay thế ý nghĩa nhạy cảm của tên domain): ${p.direction}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  // Khi đã có định hướng, lọc nhanh trên định hướng (tên domain có thể mang nghĩa nhạy cảm nhưng nội dung đã đổi hướng)
+  const quick = quickPolicyCheck(p.direction ? p.direction : input);
   if (!quick.allowed) {
     return {
       appName: p.name,
@@ -66,7 +73,11 @@ Danh mục loại app (app-type skill) hiện có:
 ${catalog}
 
 ${policy}
-
+${
+  p.direction
+    ? `Người dùng đã chọn định hướng nội dung ở trên để tránh vi phạm. Hãy đánh giá chính sách dựa trên NỘI DUNG app theo định hướng đó: chấp nhận nếu app không có cá cược, đặt cược, trao thưởng ngẫu nhiên, đầu tư/làm giàu hay mạo danh. Tên app, tagline và tính năng phải trung lập, không gợi ý dịch vụ bị cấm; nếu tên domain dễ gây hiểu lầm thì thêm tính năng/ghi chú làm rõ mục đích (ví dụ "chỉ mang tính giáo dục, không cá cược").`
+    : ""
+}
 Trả về JSON đúng cấu trúc:
 {
   "appName": "tên app ngắn gọn, không chứa 'Pi Network' hay 'official'",
@@ -88,6 +99,40 @@ Trả về JSON đúng cấu trúc:
   }
   brief.policy ??= { allowed: true, reasons: [] };
   return brief;
+}
+
+/** Khi ý tưởng/domain vướng chính sách: AI đề xuất 3–4 hướng đi tuân thủ để người dùng chọn. */
+export async function suggestCompliantDirections(p: Project, reasons: string[]): Promise<PolicyAlternative[]> {
+  try {
+    const out = await generate({
+      userId: p.userId,
+      projectId: p.id,
+      stage: "policy_redirect",
+      effort: "low",
+      minCredits: 2,
+      system:
+        "Bạn là cố vấn sản phẩm tuân thủ Pi Developer Terms. Khi một ý tưởng hoặc tên domain .pi chạm vùng nhạy cảm, bạn đề xuất các hướng đi HỢP LỆ, hữu ích, vẫn tận dụng được tên domain. Trả lời CHỈ bằng JSON.",
+      prompt: `${p.domainPi ? `Domain .pi: ${p.domainPi}\n` : ""}Ý tưởng ban đầu: ${p.idea}
+${p.direction ? `Định hướng đã thử: ${p.direction}\n` : ""}Lý do bị chặn: ${reasons.join("; ")}
+Ngôn ngữ trả lời: ${p.language}
+
+Đề xuất 4 hướng đi khác nhau cho website/app, mỗi hướng:
+- tuyệt đối không có cá cược, đặt cược, quay thưởng, trao thưởng ngẫu nhiên, đầu tư/làm giàu, mua bán/quy đổi Pi, mạo danh tổ chức thật;
+- vẫn liên quan tên domain (giáo dục, công cụ, cộng đồng, nội dung, thương mại hợp pháp…);
+- viết "direction" thành 2–3 câu mô tả rõ app làm gì, cho ai, dùng Pi thế nào (thanh toán dịch vụ/ủng hộ/mở khóa nội dung);
+- trong "direction" KHÔNG nhắc lại các từ bị cấm (kể cả dạng phủ định), chỉ mô tả điều app làm.
+
+JSON:
+{ "alternatives": [ { "title": "tên hướng đi ngắn", "direction": "mô tả 2–3 câu", "why": "vì sao tuân thủ" } ] }`,
+    });
+    const r = extractJson<{ alternatives?: PolicyAlternative[] }>(out.text);
+    return (r.alternatives ?? [])
+      .filter((a) => a?.title && a?.direction)
+      .slice(0, 4)
+      .map((a) => ({ title: String(a.title), direction: String(a.direction), why: String(a.why ?? "") }));
+  } catch {
+    return [];
+  }
 }
 
 export async function makeBlueprint(p: Project): Promise<Blueprint> {
