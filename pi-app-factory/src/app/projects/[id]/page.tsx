@@ -227,6 +227,7 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
               🔁 Phân tích lại theo định hướng này
             </button>
             {!blocked && rerun("analyze", run.state === "done" ? "Phân tích lại (giữ nguyên)" : "Chạy phân tích")}
+            {blocked && alts.length === 0 && rerun("analyze", "Chạy lại để AI gợi ý hướng đi")}
           </div>
         </div>
       );
