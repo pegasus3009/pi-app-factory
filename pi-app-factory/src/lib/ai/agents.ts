@@ -171,7 +171,7 @@ Trả về JSON:
   return bp;
 }
 
-export async function buildApp(p: Project): Promise<{ html: string; warnings: string[] }> {
+export async function buildApp(p: Project, onText?: (s: string) => void): Promise<{ html: string; warnings: string[] }> {
   if (!p.brief || !p.blueprint) throw new HttpError(400, "Thiếu Idea Brief hoặc Blueprint");
   const skills = await resolveSkills(p.blueprint.skills);
   const out = await generate({
@@ -180,6 +180,7 @@ export async function buildApp(p: Project): Promise<{ html: string; warnings: st
     stage: "build",
     effort: "medium",
     minCredits: 40,
+    onText,
     system: `Bạn là kỹ sư front-end cấp cao chuyên làm Pi App. Bạn viết một file HTML duy nhất, hoàn chỉnh, chạy ngay, không lỗi.
 ${RUNTIME_CONTRACT}
 ${DESIGN_RULES}
@@ -193,12 +194,13 @@ ${JSON.stringify(p.blueprint, null, 2)}
 Hướng dẫn từ các Skill:
 ${skills.map((s) => s.prompt).join("\n\n")}
 
-Hãy viết app hoàn chỉnh bằng ngôn ngữ "${p.language}".`,
+${p.blueprint.styleNotes ? `Yêu cầu giao diện của chủ app (ƯU TIÊN làm đúng):\n${p.blueprint.styleNotes}\n` : ""}
+Hãy viết app hoàn chỉnh bằng ngôn ngữ "${p.language}". Viết phần <style> và bố cục trang chủ TRƯỚC, script ở cuối <body> (để xem trước trực tiếp hiển thị sớm).`,
   });
   return sanitizeGeneratedHtml(extractHtml(out.text));
 }
 
-export async function editApp(p: Project, instruction: string): Promise<{ html: string; summary: string; warnings: string[] }> {
+export async function editApp(p: Project, instruction: string, onText?: (s: string) => void): Promise<{ html: string; summary: string; warnings: string[] }> {
   const current = p.versions.find((v) => v.version === p.currentVersion);
   if (!current) throw new HttpError(400, "App chưa được sinh");
   const q = quickPolicyCheck(instruction);
@@ -209,10 +211,12 @@ export async function editApp(p: Project, instruction: string): Promise<{ html: 
     stage: "edit",
     effort: "medium",
     minCredits: 30,
+    onText,
     system: `Bạn là kỹ sư front-end chỉnh sửa một Pi App theo yêu cầu của chủ app.
 ${RUNTIME_CONTRACT}
 ${DESIGN_RULES}
-Giữ nguyên mọi phần không liên quan. Trả về: 1 dòng tóm tắt thay đổi bắt đầu bằng "TÓM TẮT:", sau đó toàn bộ tài liệu HTML mới trong một khối \`\`\`html.`,
+Giữ nguyên mọi phần không liên quan. Nếu yêu cầu kèm "[Phần tử được chọn: …]" thì chỉ sửa đúng phần tử đó (và CSS liên quan), trừ khi chủ app yêu cầu rộng hơn.
+Trả về: 1 dòng tóm tắt thay đổi bắt đầu bằng "TÓM TẮT:", sau đó toàn bộ tài liệu HTML mới trong một khối \`\`\`html.`,
     prompt: `Yêu cầu chỉnh sửa: ${instruction}
 
 HTML hiện tại:

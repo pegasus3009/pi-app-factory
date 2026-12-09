@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { api } from "@/lib/client";
 import { refreshMe } from "@/components/useMe";
 import GuideCardView, { type Guide } from "@/components/GuideCard";
+import PreviewPane from "@/components/PreviewPane";
 
 type State = "locked" | "todo" | "running" | "waiting_user" | "done" | "failed";
 interface StepRun { key: string; state: State; error?: string; evidence?: Record<string, unknown> }
@@ -16,10 +17,10 @@ interface Brief {
 interface Blueprint {
   appType: string; skills: string[]; pages: { id: string; title: string; purpose: string }[];
   products?: { id: string; name: string; description: string; pricePi: number }[]; paymentFlows: string[];
-  colors: Record<string, string>; estimatedCredits: number;
+  colors: Record<string, string>; estimatedCredits: number; styleNotes?: string;
 }
 interface Project {
-  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; brief?: Brief; blueprint?: Blueprint;
+  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; chatBusy?: boolean; brief?: Brief; blueprint?: Blueprint;
   versions: { version: number; changelog: string; createdAt: string; size: number }[]; currentVersion: number;
   steps: StepRun[]; deployments: Record<string, { hostSlug: string; version: number } | undefined>;
   chat: { role: string; text: string; at: string }[];
@@ -41,11 +42,18 @@ export default function ProjectPage() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => api<Data>(`/api/projects/${id}`).then(setD).catch((e) => setErr(e.message)), [id]);
+  // Lỗi mạng thoáng qua khi poll (vd. «Failed to fetch») không hiện ra nếu đã có dữ liệu
+  const load = useCallback(
+    () =>
+      api<Data>(`/api/projects/${id}`)
+        .then((x) => setD(x))
+        .catch((e) => setD((cur) => (cur ? cur : (setErr(e.message), cur)))),
+    [id],
+  );
   useEffect(() => {
     load();
   }, [load]);
-  const running = d?.project.steps.some((s) => s.state === "running") || busy;
+  const running = d?.project.steps.some((s) => s.state === "running") || d?.project.chatBusy || busy;
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => {
@@ -76,6 +84,17 @@ export default function ProjectPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const askEdit = async (instruction: string) => {
+    setErr("");
+    try {
+      await api(`/api/projects/${id}/chat`, { instruction });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+    await load();
+    refreshMe();
   };
 
   return (
@@ -137,18 +156,22 @@ export default function ProjectPage() {
               </a>
             )}
           </div>
-          {tab === "preview" &&
-            (p.versions.length ? (
-              <div className="flex flex-col items-center gap-2">
-                <iframe key={`${p.currentVersion}-${p.versions.length}`} src={`/api/projects/${id}/preview`} className="h-[720px] w-full max-w-[420px] rounded-2xl border-8 border-violet-950 bg-white" />
-                <div className="flex gap-3 text-xs">
-                  {p.deployments.testnet && <a className="text-violet-700 underline" href={d.urls.testnet} target="_blank">Mở bản Testnet</a>}
-                  {p.deployments.mainnet && <a className="text-violet-700 underline" href={d.urls.mainnet} target="_blank">Mở bản Mainnet</a>}
-                </div>
+          {tab === "preview" && (
+            <div className="space-y-2">
+              <PreviewPane
+                projectId={id}
+                version={p.currentVersion}
+                hasVersions={p.versions.length > 0}
+                aiRunning={p.steps.some((s) => s.key === "build" && s.state === "running")}
+                chatBusy={!!p.chatBusy}
+                onAsk={askEdit}
+              />
+              <div className="flex justify-center gap-3 text-xs">
+                {p.deployments.testnet && <a className="text-violet-700 underline" href={d.urls.testnet} target="_blank">Mở bản Testnet</a>}
+                {p.deployments.mainnet && <a className="text-violet-700 underline" href={d.urls.mainnet} target="_blank">Mở bản Mainnet</a>}
               </div>
-            ) : (
-              <p className="text-violet-900/60">App chưa được sinh.</p>
-            ))}
+            </div>
+          )}
           {tab === "chat" && <Chat d={d} id={id} reload={load} setBusy={setBusy} />}
           {tab === "brief" && <BriefView p={p} />}
           {tab === "versions" && <Versions d={d} id={id} reload={load} />}
@@ -179,6 +202,7 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
   const [brief, setBrief] = useState<Brief | undefined>(p.brief);
   const [manual, setManual] = useState<Record<string, boolean>>(d.checklist.saved || {});
   const [direction, setDirection] = useState(p.direction ?? "");
+  const [styleNotes, setStyleNotes] = useState(p.blueprint?.styleNotes ?? "");
   const rerun = (step: string, label = "Chạy lại") => (
     <button className="btn-ghost" disabled={busy || run.state === "running"} onClick={() => act("rerun", { step })}>
       🔁 {label}
@@ -255,7 +279,11 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
     case "blueprint":
       return run.state === "running" ? null : rerun("blueprint", run.state === "done" ? "Lập lại Blueprint" : "Lập Blueprint");
     case "build":
-      return run.state === "running" ? null : rerun("build", run.state === "done" ? "Sinh lại app" : "Sinh app");
+      return run.state === "running" ? (
+        <p className="text-sm">🎨 Xem AI vẽ giao diện trực tiếp ở khung <b>Xem trước</b> bên dưới. Khi xong, bật <b>✏️ Chạm để sửa</b> để chọn phần muốn chỉnh.</p>
+      ) : (
+        rerun("build", run.state === "done" ? "Sinh lại app" : "Sinh app")
+      );
     case "brief_review":
       if (!brief) return null;
       return (
@@ -309,9 +337,18 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
             <b>Màu:</b>
             {Object.entries(bp.colors).map(([k, v]) => <span key={k} title={k} className="h-6 w-6 rounded border" style={{ background: v }} />)}
           </div>
+          <label className="block font-semibold">
+            🎨 Yêu cầu giao diện của bạn (tuỳ chọn) / Your design notes
+            <textarea
+              className="input mt-1 min-h-24 font-normal"
+              value={styleNotes}
+              onChange={(e) => setStyleNotes(e.target.value)}
+              placeholder="VD: Phong cách hiện đại, nền sáng, màu chủ đạo xanh ngọc; trang chủ có banner lớn, 3 thẻ tính năng, nút «Bắt đầu» nổi bật; dùng nhiều emoji minh hoạ."
+            />
+          </label>
           <p>Ước tính chi phí bước sinh app (AI hệ thống): ~<b>{bp.estimatedCredits}</b> credit.</p>
           <div className="flex gap-2">
-            <button className="btn" disabled={busy} onClick={() => act("blueprint_review")}>Duyệt & sinh app →</button>
+            <button className="btn" disabled={busy} onClick={() => act("blueprint_review", { styleNotes })}>Duyệt & sinh app →</button>
             {rerun("blueprint", "Lập lại")}
           </div>
         </div>
@@ -335,7 +372,7 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
     case "preview_review":
       return (
         <div className="space-y-2 text-sm">
-          <p>Xem bản preview bên dưới (đăng nhập & thanh toán được giả lập). Muốn sửa gì, hãy dùng tab “Chỉnh sửa bằng chat”.</p>
+          <p>Xem bản preview bên dưới (đăng nhập & thanh toán được giả lập). Muốn sửa gì, bật <b>✏️ Chạm để sửa</b> trong khung Xem trước rồi chạm vào phần cần chỉnh, hoặc dùng tab “Chỉnh sửa bằng chat”.</p>
           {run.state !== "done" && <button className="btn" disabled={busy} onClick={() => act("preview_review")}>Tôi hài lòng — sang bước Testnet →</button>}
         </div>
       );
@@ -415,11 +452,12 @@ function Chat({ d, id, reload, setBusy }: { d: Data; id: string; reload: () => P
         {d.project.chat.map((m, i) => (
           <div key={i} className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "ml-auto bg-violet-700 text-white" : "bg-violet-50"}`}>{m.text}</div>
         ))}
+        {d.project.chatBusy && <div className="max-w-[85%] animate-pulse rounded-xl bg-violet-50 px-3 py-2 text-sm">⏳ AI đang sửa… xem trực tiếp ở tab «Xem trước».</div>}
         {!d.project.chat.length && <p className="text-sm text-violet-900/50">VD: “Đổi màu chủ đạo sang xanh lá”, “Thêm trang đặt lịch”, “Viết lại phần giới thiệu ngắn gọn hơn”.</p>}
       </div>
       <form onSubmit={send} className="flex gap-2">
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Bạn muốn thay đổi gì?" disabled={sending} />
-        <button className="btn" disabled={sending || !text.trim()}>{sending ? "AI đang sửa…" : "Gửi"}</button>
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Bạn muốn thay đổi gì?" disabled={sending || d.project.chatBusy} />
+        <button className="btn" disabled={sending || d.project.chatBusy || !text.trim()}>{sending || d.project.chatBusy ? "AI đang sửa…" : "Gửi"}</button>
       </form>
       {err && <p className="text-sm text-red-600">{err}</p>}
     </div>

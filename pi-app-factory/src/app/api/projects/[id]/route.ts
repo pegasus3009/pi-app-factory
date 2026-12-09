@@ -1,5 +1,5 @@
 import { handle, requireUser } from "@/lib/session";
-import { getProject, publicProject, autoChecklist } from "@/lib/projects";
+import { getProject, publicProject, autoChecklist, reconcileProject } from "@/lib/projects";
 import { listPayments } from "@/lib/payments";
 import { PIPELINE, MAINNET_CHECKLIST } from "@/lib/pipeline";
 import { getGuide, fillTemplate } from "@/lib/skills";
@@ -9,7 +9,7 @@ import type { GuideCard } from "@/lib/skills";
 export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
   const user = await requireUser();
   const { id } = await ctx.params;
-  const p = await getProject(user.id, id);
+  const p = await reconcileProject(await getProject(user.id, id));
   const vars: Record<string, string> = {
     appName: p.brief?.appName || p.name,
     tagline: p.brief?.tagline || "",

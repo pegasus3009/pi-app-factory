@@ -74,6 +74,8 @@ export interface Blueprint {
   products?: { id: string; name: string; description: string; pricePi: number }[];
   paymentFlows: string[];
   colors: { primary: string; background: string; text: string };
+  /** Ghi chú giao diện của người dùng (phong cách, bố cục, nội dung trang chủ…) cho bước sinh app. */
+  styleNotes?: string;
   estimatedCredits: number;
 }
 
@@ -112,6 +114,8 @@ export interface Project {
   language: string;
   /** Định hướng nội dung người dùng chọn/viết để tránh vi phạm chính sách. */
   direction?: string;
+  /** AI đang sửa app theo chat (chạy nền). */
+  chatBusy?: boolean;
   brief?: IdeaBrief;
   blueprint?: Blueprint;
   versions: ProjectVersion[];
