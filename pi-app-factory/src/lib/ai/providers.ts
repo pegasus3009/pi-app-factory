@@ -16,6 +16,8 @@ export interface GenerateInput {
   effort?: "low" | "medium" | "high";
   /** Ước tính tối thiểu để kiểm tra số dư trước khi gọi System AI */
   minCredits?: number;
+  /** Nhận văn bản đang sinh (streaming) — dùng cho xem trước trực tiếp. */
+  onText?: (soFar: string) => void;
 }
 
 export interface GenerateOutput {
@@ -42,6 +44,7 @@ async function callAnthropic(apiKey: string | undefined, model: string, i: Gener
     output_config: { effort: i.effort ?? "medium" },
     ...(useFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
   });
+  if (i.onText) stream.on("text", (_delta: string, snapshot: string) => i.onText?.(snapshot));
   const msg = await stream.finalMessage();
   if (msg.stop_reason === "refusal") {
     throw new HttpError(422, "AI từ chối yêu cầu này vì lý do an toàn. Hãy điều chỉnh ý tưởng/nội dung.");

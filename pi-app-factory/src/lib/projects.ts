@@ -2,6 +2,7 @@ import { read, write, id, now, audit } from "./db";
 import { initialSteps, setStep, resetFrom, MAINNET_CHECKLIST, stepDef } from "./pipeline";
 import { analyzeIdea, suggestCompliantDirections, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
 import { encrypt } from "./crypto";
+import { quickPolicyCheck } from "./policy";
 import { HttpError } from "./session";
 import { config } from "./config";
 import type { IdeaBrief, Network, Project } from "./types";
@@ -83,6 +84,49 @@ function assertStep(p: Project, key: string) {
   if (s.state === "running") throw new HttpError(409, "Bước này đang chạy");
 }
 
+/* ---------- Xem trước trực tiếp khi AI đang viết (trong bộ nhớ tiến trình) ---------- */
+interface LiveDraft { stage: "build" | "edit"; html: string; at: number }
+const live = new Map<string, LiveDraft>();
+const jobs = new Set<string>(); // projectId đang có tác vụ AI chạy trong tiến trình này
+
+/** Trích phần HTML đang được sinh từ văn bản stream (sau ```html). */
+function partialHtml(text: string) {
+  const i = text.search(/```html/i);
+  let body = i >= 0 ? text.slice(i + 7) : text;
+  const end = body.indexOf("```");
+  if (end >= 0) body = body.slice(0, end);
+  const start = body.search(/<!doctype html|<html/i);
+  return start >= 0 ? body.slice(start) : "";
+}
+
+function liveSink(projectId: string, stage: LiveDraft["stage"]) {
+  return (soFar: string) => {
+    const html = partialHtml(soFar);
+    if (html) live.set(projectId, { stage, html, at: Date.now() });
+  };
+}
+
+export async function getLiveDraft(userId: string, projectId: string) {
+  await getProject(userId, projectId);
+  const d = live.get(projectId);
+  return d && jobs.has(projectId) ? { stage: d.stage, html: d.html, bytes: d.html.length, at: d.at } : null;
+}
+
+/** Nếu máy chủ khởi động lại giữa chừng, bước "running" sẽ treo mãi → đánh dấu lỗi để người dùng chạy lại. */
+export async function reconcileProject(p: Project) {
+  if (jobs.has(p.id)) return p;
+  const stuck = p.steps.some((s) => s.state === "running") || p.chatBusy;
+  if (!stuck) return p;
+  return mutate(p.id, (x) => {
+    for (const s of x.steps)
+      if (s.state === "running") setStep(x, s.key, "failed", { error: "Tác vụ AI bị gián đoạn (máy chủ vừa cập nhật/khởi động lại). Bấm chạy lại. / Interrupted — please rerun." });
+    if (x.chatBusy) {
+      x.chatBusy = false;
+      x.chat.push({ role: "assistant", text: "Lỗi: tác vụ sửa bị gián đoạn, hãy gửi lại yêu cầu.", at: now() });
+    }
+  });
+}
+
 /** Chạy một bước AI. Trả về ngay; công việc chạy nền và cập nhật trạng thái (UI sẽ poll). */
 export async function startAIStep(userId: string, projectId: string, key: "analyze" | "blueprint" | "build") {
   const p = await getProject(userId, projectId);
@@ -94,6 +138,16 @@ export async function startAIStep(userId: string, projectId: string, key: "analy
 }
 
 export async function runAIStep(projectId: string, key: "analyze" | "blueprint" | "build") {
+  jobs.add(projectId);
+  try {
+    await runAIStepInner(projectId, key);
+  } finally {
+    jobs.delete(projectId);
+    live.delete(projectId);
+  }
+}
+
+async function runAIStepInner(projectId: string, key: "analyze" | "blueprint" | "build") {
   const p = await read((db) => db.projects.find((x) => x.id === projectId));
   if (!p) return;
   try {
@@ -123,7 +177,7 @@ export async function runAIStep(projectId: string, key: "analyze" | "blueprint" 
         setStep(x, "blueprint_review", "waiting_user");
       });
     } else {
-      const { html, warnings } = await buildApp(p);
+      const { html, warnings } = await buildApp(p, liveSink(projectId, "build"));
       const qa = qaCheck(html);
       await mutate(projectId, (x) => {
         const version = (x.versions.at(-1)?.version ?? 0) + 1;
@@ -180,10 +234,19 @@ export async function userAction(userId: string, projectId: string, key: string,
       startAIStep(userId, projectId, "blueprint").catch(() => undefined);
       break;
     }
-    case "blueprint_review":
-      await mutate(projectId, (x) => setStep(x, "blueprint_review", "done"));
+    case "blueprint_review": {
+      const notes = typeof payload.styleNotes === "string" ? payload.styleNotes.trim().slice(0, 2000) : undefined;
+      if (notes) {
+        const q = quickPolicyCheck(notes);
+        if (!q.allowed) throw new HttpError(422, q.reasons.join("; "));
+      }
+      await mutate(projectId, (x) => {
+        if (x.blueprint && notes !== undefined) x.blueprint.styleNotes = notes || undefined;
+        setStep(x, "blueprint_review", "done");
+      });
       startAIStep(userId, projectId, "build").catch(() => undefined);
       break;
+    }
     case "qa": {
       const v = p.versions.find((x) => x.version === p.currentVersion);
       const qa = qaCheck(v?.html ?? "");
@@ -276,25 +339,47 @@ export async function autoChecklist(p: Project) {
 }
 
 /** Chỉnh sửa app bằng chat → tạo phiên bản mới; tự cập nhật bản Testnet (Mainnet cần bấm phát hành). */
+/** Sửa app bằng chat — chạy nền (tránh timeout khi AI viết lại cả file); UI poll theo project.chatBusy. */
 export async function chatEdit(userId: string, projectId: string, instruction: string) {
   const p = await getProject(userId, projectId);
   if (!instruction.trim()) throw new HttpError(400, "Hãy nhập yêu cầu");
-  await mutate(projectId, (x) => x.chat.push({ role: "user", text: instruction, at: now() }));
+  if (p.chatBusy || jobs.has(projectId)) throw new HttpError(409, "AI đang làm việc với dự án này, hãy đợi xong.");
+  if (!p.versions.length) throw new HttpError(400, "App chưa được sinh");
+  const q = quickPolicyCheck(instruction);
+  if (!q.allowed) throw new HttpError(422, q.reasons.join("; "));
+  const updated = await mutate(projectId, (x) => {
+    x.chat.push({ role: "user", text: instruction, at: now() });
+    x.chatBusy = true;
+  });
+  jobs.add(projectId);
+  runChatEdit(updated, instruction)
+    .catch(() => undefined)
+    .finally(() => {
+      jobs.delete(projectId);
+      live.delete(projectId);
+    });
+  return updated;
+}
+
+async function runChatEdit(p: Project, instruction: string) {
   try {
-    const { html, summary, warnings } = await editApp(p, instruction);
+    const { html, summary, warnings } = await editApp(p, instruction, liveSink(p.id, "edit"));
     const qa = qaCheck(html);
-    return mutate(projectId, (x) => {
+    await mutate(p.id, (x) => {
       const version = (x.versions.at(-1)?.version ?? 0) + 1;
       x.versions.push({ version, html, changelog: summary, createdBy: "ai", createdAt: now() });
       x.currentVersion = version;
       if (x.deployments.testnet) x.deployments.testnet = { ...x.deployments.testnet, version, deployedAt: now() };
       const note = qa.passed ? "" : " ⚠️ Kiểm thử chưa đạt: " + qa.checks.filter((c) => !c.ok).map((c) => c.label).join(", ");
       x.chat.push({ role: "assistant", text: `v${version}: ${summary}${warnings.length ? " (" + warnings.join("; ") + ")" : ""}${note}`, at: now() });
+      x.chatBusy = false;
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    await mutate(projectId, (x) => x.chat.push({ role: "assistant", text: "Lỗi: " + msg, at: now() }));
-    throw e;
+    await mutate(p.id, (x) => {
+      x.chat.push({ role: "assistant", text: "Lỗi: " + msg, at: now() });
+      x.chatBusy = false;
+    });
   }
 }
 

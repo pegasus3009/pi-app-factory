@@ -40,6 +40,16 @@ export async function api<T = unknown>(path: string, body?: unknown, method?: st
   return j as T;
 }
 
+/** Tải nội dung dạng văn bản (vd. HTML xem trước) kèm token phiên — không phụ thuộc cookie. */
+export async function apiText(path: string): Promise<string> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["x-paf-session"] = token;
+  const res = await fetch(path, { headers, cache: "no-store", credentials: "include" });
+  if (!res.ok) throw new Error(`Lỗi ${res.status}`);
+  return res.text();
+}
+
 /* ---------- Pi SDK phía trình duyệt (cho chính Studio) ---------- */
 
 type PiPaymentCallbacks = {
