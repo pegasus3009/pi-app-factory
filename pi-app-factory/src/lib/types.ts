@@ -76,6 +76,8 @@ export interface Blueprint {
   colors: { primary: string; background: string; text: string };
   /** Ghi chú giao diện của người dùng (phong cách, bố cục, nội dung trang chủ…) cho bước sinh app. */
   styleNotes?: string;
+  /** Hệ thiết kế chọn từ kho «Design reference». */
+  design?: { styleId: string; home: string; onboarding: string; nav: string; pay: string };
   estimatedCredits: number;
 }
 

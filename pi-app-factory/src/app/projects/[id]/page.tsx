@@ -6,6 +6,8 @@ import { refreshMe } from "@/components/useMe";
 import GuideCardView, { type Guide } from "@/components/GuideCard";
 import PreviewPane from "@/components/PreviewPane";
 import PublishPanel from "@/components/PublishPanel";
+import DesignPicker from "@/components/DesignPicker";
+import { designSpec, suggestDesign, type DesignSelection } from "@/lib/design";
 import { useMe } from "@/components/useMe";
 
 type State = "locked" | "todo" | "running" | "waiting_user" | "done" | "failed";
@@ -19,7 +21,7 @@ interface Brief {
 interface Blueprint {
   appType: string; skills: string[]; pages: { id: string; title: string; purpose: string }[];
   products?: { id: string; name: string; description: string; pricePi: number }[]; paymentFlows: string[];
-  colors: Record<string, string>; estimatedCredits: number; styleNotes?: string;
+  colors: Record<string, string>; estimatedCredits: number; styleNotes?: string; design?: DesignSelection;
 }
 interface Project {
   id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; chatBusy?: boolean; brief?: Brief;
@@ -171,6 +173,7 @@ export default function ProjectPage() {
                 chatBusy={!!p.chatBusy}
                 onAsk={askEdit}
               />
+              {p.versions.length > 0 && <Restyle appName={p.brief?.appName ?? p.name} initial={p.blueprint?.design} busy={!!p.chatBusy || running} onApply={askEdit} />}
               <div className="flex justify-center gap-3 text-xs">
                 {p.deployments.testnet && <a className="text-violet-700 underline" href={d.urls.testnet} target="_blank">Mở bản Testnet</a>}
                 {p.deployments.mainnet && <a className="text-violet-700 underline" href={d.urls.mainnet} target="_blank">Mở bản Mainnet</a>}
@@ -211,6 +214,9 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
   const [manual, setManual] = useState<Record<string, boolean>>(d.checklist.saved || {});
   const [direction, setDirection] = useState(p.direction ?? "");
   const [styleNotes, setStyleNotes] = useState(p.blueprint?.styleNotes ?? "");
+  const [design, setDesign] = useState<DesignSelection>(
+    () => p.blueprint?.design ?? suggestDesign([p.idea, p.direction, p.brief?.appName, p.brief?.style, p.blueprint?.appType].filter(Boolean).join(" ")),
+  );
   const rerun = (step: string, label = "Chạy lại") => (
     <button className="btn-ghost" disabled={busy || run.state === "running"} onClick={() => act("rerun", { step })}>
       🔁 {label}
@@ -345,8 +351,12 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
             <b>Màu:</b>
             {Object.entries(bp.colors).map(([k, v]) => <span key={k} title={k} className="h-6 w-6 rounded border" style={{ background: v }} />)}
           </div>
+          <div className="space-y-2 rounded-xl border border-violet-100 p-3">
+            <p className="font-semibold">🎨 Chọn hệ thiết kế / Design reference <span className="text-xs font-normal text-violet-900/60">— đã gợi ý theo ý tưởng, bấm để đổi</span></p>
+            <DesignPicker value={design} onChange={setDesign} appName={p.brief?.appName ?? p.name} />
+          </div>
           <label className="block font-semibold">
-            🎨 Yêu cầu giao diện của bạn (tuỳ chọn) / Your design notes
+            ✍️ Ghi chú thêm (tuỳ chọn) / Extra notes
             <textarea
               className="input mt-1 min-h-24 font-normal"
               value={styleNotes}
@@ -356,7 +366,7 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
           </label>
           <p>Ước tính chi phí bước sinh app (AI hệ thống): ~<b>{bp.estimatedCredits}</b> credit.</p>
           <div className="flex gap-2">
-            <button className="btn" disabled={busy} onClick={() => act("blueprint_review", { styleNotes })}>Duyệt & sinh app →</button>
+            <button className="btn" disabled={busy} onClick={() => act("blueprint_review", { styleNotes, design })}>Duyệt & sinh app →</button>
             {rerun("blueprint", "Lập lại")}
           </div>
         </div>
@@ -519,5 +529,32 @@ function Versions({ d, id, reload }: { d: Data; id: string; reload: () => Promis
         </div>
       ))}
     </div>
+  );
+}
+
+/** Đổi phong cách cho app đã sinh: chọn từ kho thiết kế rồi nhờ AI áp dụng (tạo phiên bản mới). */
+function Restyle({ appName, initial, busy, onApply }: { appName: string; initial?: DesignSelection; busy: boolean; onApply: (instruction: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState<DesignSelection>(initial ?? suggestDesign(appName));
+  return (
+    <details className="rounded-xl border border-violet-100 p-3" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-sm font-semibold text-violet-800">🎨 Đổi phong cách thiết kế / Restyle</summary>
+      {open && (
+        <div className="mt-3 space-y-3">
+          <DesignPicker value={v} onChange={setV} appName={appName} />
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              onApply(
+                `Áp dụng hệ thiết kế dưới đây cho TOÀN BỘ app. Giữ nguyên nội dung, dữ liệu, chức năng, đăng nhập và thanh toán Pi; chỉ đổi giao diện, bố cục và chuyển động cho đúng đặc tả.\n\n${designSpec(v)}`,
+              )
+            }
+          >
+            {busy ? "AI đang làm việc…" : "Áp dụng phong cách này (tạo phiên bản mới)"}
+          </button>
+        </div>
+      )}
+    </details>
   );
 }

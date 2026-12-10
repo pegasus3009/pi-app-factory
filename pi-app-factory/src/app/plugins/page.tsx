@@ -21,6 +21,7 @@ interface Status {
 }
 
 const GROUPS: [string, string][] = [
+  ["design", "🎨 Thiết kế"],
   ["code", "💻 Mã nguồn"],
   ["ai", "🤖 AI viết code"],
   ["hosting", "🚀 Hosting"],
@@ -126,9 +127,11 @@ export default function PluginsPage() {
                     <button className="btn" disabled={!p.configured || testing === p.id} onClick={() => test(p.id)}>
                       {testing === p.id ? "Đang kiểm tra…" : "Kiểm tra kết nối"}
                     </button>
-                    <a className="text-sm text-violet-700 underline" href={p.docs} target="_blank" rel="noreferrer">
-                      Lấy token ↗
-                    </a>
+                    {p.env.length > 0 && (
+                      <a className="text-sm text-violet-700 underline" href={p.docs} target="_blank" rel="noreferrer">
+                        Lấy token ↗
+                      </a>
+                    )}
                   </div>
                   {result[p.id] && <p className={`text-sm ${result[p.id].ok ? "text-emerald-700" : "text-red-600"}`}>{result[p.id].text}</p>}
                 </div>
