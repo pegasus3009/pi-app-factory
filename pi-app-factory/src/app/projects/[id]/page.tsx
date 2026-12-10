@@ -5,6 +5,8 @@ import { api } from "@/lib/client";
 import { refreshMe } from "@/components/useMe";
 import GuideCardView, { type Guide } from "@/components/GuideCard";
 import PreviewPane from "@/components/PreviewPane";
+import PublishPanel from "@/components/PublishPanel";
+import { useMe } from "@/components/useMe";
 
 type State = "locked" | "todo" | "running" | "waiting_user" | "done" | "failed";
 interface StepRun { key: string; state: State; error?: string; evidence?: Record<string, unknown> }
@@ -20,7 +22,8 @@ interface Blueprint {
   colors: Record<string, string>; estimatedCredits: number; styleNotes?: string;
 }
 interface Project {
-  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; chatBusy?: boolean; brief?: Brief; blueprint?: Blueprint;
+  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; chatBusy?: boolean; brief?: Brief;
+  integrations?: Record<string, { url?: string; repo?: string; version?: number; hosts?: string[]; at: string }>; blueprint?: Blueprint;
   versions: { version: number; changelog: string; createdAt: string; size: number }[]; currentVersion: number;
   steps: StepRun[]; deployments: Record<string, { hostSlug: string; version: number } | undefined>;
   chat: { role: string; text: string; at: string }[];
@@ -38,7 +41,8 @@ export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"preview" | "chat" | "brief" | "versions" | "payments">("preview");
+  const [tab, setTab] = useState<"preview" | "chat" | "brief" | "versions" | "payments" | "publish">("preview");
+  const { me } = useMe();
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -144,6 +148,7 @@ export default function ProjectPage() {
                 ["brief", "Brief & Blueprint"],
                 ["versions", `Phiên bản (${p.versions.length})`],
                 ["payments", "Giao dịch"],
+                ...(me?.isAdmin ? ([["publish", "🔌 Xuất bản"]] as const) : []),
               ] as const
             ).map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 ${tab === k ? "bg-violet-700 text-white" : "hover:bg-violet-50"}`}>
@@ -171,6 +176,9 @@ export default function ProjectPage() {
                 {p.deployments.mainnet && <a className="text-violet-700 underline" href={d.urls.mainnet} target="_blank">Mở bản Mainnet</a>}
               </div>
             </div>
+          )}
+          {tab === "publish" && me?.isAdmin && (
+            <PublishPanel projectId={id} integrations={p.integrations} hasDeployment={!!p.deployments.testnet} onDone={load} />
           )}
           {tab === "chat" && <Chat d={d} id={id} reload={load} setBusy={setBusy} />}
           {tab === "brief" && <BriefView p={p} />}

@@ -3,6 +3,7 @@ import { initialSteps, setStep, resetFrom, MAINNET_CHECKLIST, stepDef } from "./
 import { analyzeIdea, suggestCompliantDirections, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
 import { encrypt } from "./crypto";
 import { quickPolicyCheck } from "./policy";
+import { emitEvent } from "./plugins";
 import { HttpError } from "./session";
 import { config } from "./config";
 import type { IdeaBrief, Network, Project } from "./types";
@@ -190,6 +191,7 @@ async function runAIStepInner(projectId: string, key: "analyze" | "blueprint" | 
         });
         if (qa.passed) setStep(x, "preview_review", "waiting_user");
       });
+      emitEvent("app.built", { projectId, name: p.name, slug: p.slug, qaPassed: qa.passed }).catch(() => undefined);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -286,6 +288,7 @@ export async function userAction(userId: string, projectId: string, key: string,
         };
         setStep(x, key, "done", { evidence: { hostSlug: x.deployments[network]!.hostSlug } });
       });
+      emitEvent("app.deployed", { projectId, name: p.name, network, hostSlug: network === "testnet" ? `${p.slug}-test` : p.slug }).catch(() => undefined);
       await audit(userId, `register_${network}`, projectId);
       break;
     }
@@ -374,6 +377,7 @@ async function runChatEdit(p: Project, instruction: string) {
       x.chat.push({ role: "assistant", text: `v${version}: ${summary}${warnings.length ? " (" + warnings.join("; ") + ")" : ""}${note}`, at: now() });
       x.chatBusy = false;
     });
+    emitEvent("app.edited", { projectId: p.id, name: p.name, instruction: instruction.slice(0, 300), summary }).catch(() => undefined);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await mutate(p.id, (x) => {

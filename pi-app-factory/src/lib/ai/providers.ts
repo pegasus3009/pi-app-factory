@@ -1,3 +1,4 @@
+import { getAIRoute, openaiBase } from "../plugins";
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../config";
 import { decrypt } from "../crypto";
@@ -103,7 +104,11 @@ export async function getAIConfig(userId: string): Promise<AIProviderConfig> {
 }
 
 export function systemCostCredits(tokensIn: number, tokensOut: number) {
-  const usd = (tokensIn * config.systemPriceIn + tokensOut * config.systemPriceOut) / 1_000_000;
+  return creditsFor(tokensIn, tokensOut, config.systemPriceIn, config.systemPriceOut);
+}
+
+function creditsFor(tokensIn: number, tokensOut: number, priceIn: number, priceOut: number) {
+  const usd = (tokensIn * priceIn + tokensOut * priceOut) / 1_000_000;
   return Math.max(1, Math.ceil((usd / config.usdPerCredit) * config.creditMarkup));
 }
 
@@ -135,8 +140,18 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
       );
     }
     await requireBalance(i.userId, i.minCredits ?? 5);
-    r = await callAnthropic(undefined, config.systemModel, i);
-    cost = systemCostCredits(r.tokensIn, r.tokensOut);
+    // Quản trị có thể định tuyến từng bước sang model/nhà cung cấp khác (trang Plugin)
+    const route = await getAIRoute(i.stage);
+    if (route?.provider === "openai") {
+      r = await callOpenAICompatible(process.env.OPENAI_API_KEY!, openaiBase(), route.model, i);
+      provider = "system:openai";
+    } else if (route?.provider === "gemini") {
+      r = await callGemini(process.env.GEMINI_API_KEY!, route.model, i);
+      provider = "system:gemini";
+    } else {
+      r = await callAnthropic(undefined, route?.model || config.systemModel, i);
+    }
+    cost = route ? creditsFor(r.tokensIn, r.tokensOut, route.priceIn, route.priceOut) : systemCostCredits(r.tokensIn, r.tokensOut);
   }
 
   if (cost > 0) await addCredits(i.userId, -cost, `AI: ${i.stage}`, { refType: "project", refId: i.projectId });

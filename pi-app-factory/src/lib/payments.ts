@@ -1,3 +1,4 @@
+import { emitEvent } from "./plugins";
 import { read, write, id, now, audit } from "./db";
 import { approvePayment, completePayment, getPayment, type PiPaymentDTO } from "./pi";
 import { decrypt } from "./crypto";
@@ -59,7 +60,9 @@ export async function appApprove(hostSlug: string, paymentId: string) {
 export async function appComplete(hostSlug: string, paymentId: string, txid: string) {
   const { apiKey, project, network } = await appKey(hostSlug);
   const dto = await completePayment(apiKey, paymentId, txid);
-  return upsertPayment(dto, { projectId: project.id, network, status: "completed", txid });
+  const saved = await upsertPayment(dto, { projectId: project.id, network, status: "completed", txid });
+  emitEvent("payment.completed", { projectId: project.id, app: project.name, network, paymentId, amount: dto.amount, memo: dto.memo, txid }).catch(() => undefined);
+  return saved;
 }
 
 /** Thanh toán dở dang (Pi.authenticate → onIncompletePaymentFound): hoàn tất nếu đã có txid. */

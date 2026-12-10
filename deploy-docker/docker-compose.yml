@@ -1,0 +1,55 @@
+services:
+  pi-app-factory:
+    image: node:20-bookworm-slim
+    working_dir: /
+    restart: unless-stopped
+    ports:
+      # Chỉ nginx trên VPS (127.0.0.1) truy cập được; không mở thẳng ra Internet
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: production
+      NPM_CONFIG_PRODUCTION: "false"
+      NPM_CONFIG_OMIT: ""
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      # Dữ liệu (db.json) nằm trên volume riêng, không bị xóa khi cập nhật
+      DATA_DIR: /data
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PI_API_KEY: ${PI_API_KEY:-}
+      PI_NETWORK: ${PI_NETWORK:-testnet}
+      PI_VALIDATION_KEY: ${PI_VALIDATION_KEY:-}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Pi App Factory}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-https://topfine.io}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://topfine.io}
+      # Quản trị & Plugin kết nối ngoài (để trống = tắt plugin đó)
+      ADMIN_PI_USERNAMES: ${ADMIN_PI_USERNAMES:-pegasus3009}
+      SYSTEM_AI_MODEL: ${SYSTEM_AI_MODEL:-}
+      SYSTEM_AI_PRICE_IN: ${SYSTEM_AI_PRICE_IN:-}
+      SYSTEM_AI_PRICE_OUT: ${SYSTEM_AI_PRICE_OUT:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_OWNER: ${GITHUB_OWNER:-}
+      GITHUB_PRIVATE: ${GITHUB_PRIVATE:-true}
+      VERCEL_TOKEN: ${VERCEL_TOKEN:-}
+      VERCEL_TEAM_ID: ${VERCEL_TEAM_ID:-}
+      NETLIFY_TOKEN: ${NETLIFY_TOKEN:-}
+      HOSTINGER_API_TOKEN: ${HOSTINGER_API_TOKEN:-}
+      HOSTINGER_VPS_ID: ${HOSTINGER_VPS_ID:-}
+      HOSTINGER_DOCKER_PROJECT: ${HOSTINGER_DOCKER_PROJECT:-pi-app-factory}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
+      CLOUDFLARE_DNS_TARGET: ${CLOUDFLARE_DNS_TARGET:-}
+      APPS_BASE_DOMAIN: ${APPS_BASE_DOMAIN:-}
+      WEBHOOK_URLS: ${WEBHOOK_URLS:-}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    volumes:
+      - pi-app-factory-secrets:/run/pi-secrets
+      - pi-app-factory-data:/data
+    command: >-
+      sh -c "apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* /opt/pi-app-factory && mkdir -p /run/pi-secrets /data && test -s /run/pi-secrets/SESSION_SECRET || node -e \"require('fs').writeFileSync('/run/pi-secrets/SESSION_SECRET', require('crypto').randomBytes(32).toString('hex'))\" && test -s /run/pi-secrets/ENCRYPTION_KEY || node -e \"require('fs').writeFileSync('/run/pi-secrets/ENCRYPTION_KEY', require('crypto').randomBytes(32).toString('hex'))\" && export SESSION_SECRET=\$(cat /run/pi-secrets/SESSION_SECRET) ENCRYPTION_KEY=\$(cat /run/pi-secrets/ENCRYPTION_KEY) && git clone --depth 1 https://github.com/pegasus3009/pi-app-factory.git /opt/pi-app-factory/repository && cd /opt/pi-app-factory/repository/pi-app-factory && npm install --include=dev && test -d node_modules/@tailwindcss/postcss && npm run build && npm run start"
+
+volumes:
+  pi-app-factory-secrets:
+  pi-app-factory-data:

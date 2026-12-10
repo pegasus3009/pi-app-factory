@@ -1,4 +1,4 @@
-import { handle, currentUser } from "@/lib/session";
+import { handle, currentUser, isAdmin } from "@/lib/session";
 import { balance, history } from "@/lib/credits";
 import { getAIConfig } from "@/lib/ai/providers";
 import { config } from "@/lib/config";
@@ -19,6 +19,7 @@ export const GET = handle(async () => {
   const ai = await getAIConfig(user.id);
   return {
     user,
+    isAdmin: isAdmin(user),
     settings,
     balance: await balance(user.id),
     ledger: await history(user.id),

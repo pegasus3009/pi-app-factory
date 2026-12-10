@@ -38,6 +38,12 @@ export const config = {
   appsBaseDomain: process.env.APPS_BASE_DOMAIN || "",
   publicBaseUrl: process.env.PUBLIC_BASE_URL || "http://localhost:3000",
 
+  // Quản trị (được dùng Plugin kết nối ngoài): tên Pi, cách nhau dấu phẩy
+  adminUsernames: (process.env.ADMIN_PI_USERNAMES ?? "pegasus3009")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+
   // Giới hạn chống spam
   maxProjectsPerDay: Number(process.env.MAX_PROJECTS_PER_DAY || 30),
   maxBatchSize: Number(process.env.MAX_BATCH_SIZE || 20),
