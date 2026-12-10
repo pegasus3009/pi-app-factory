@@ -43,7 +43,7 @@ export const PLUGINS: {
     name: "GitHub",
     what: "Đẩy mã nguồn app (index.html, README, validation-key.txt) lên repo pi-app-<slug>; mỗi phiên bản là một commit.",
     env: [
-      { key: "GITHUB_TOKEN", required: true, note: "Fine-grained token: quyền Contents + Administration (Read & write) cho các repo pi-app-*" },
+      { key: "GITHUB_TOKEN", required: true, note: "Fine-grained token: quyền Contents + Administration (Read & write) cho các repo pi-app-*; thêm quyền Contents: Read cho các repo muốn «Nhập app» (vd pegasus-ai-studio)" },
       { key: "GITHUB_OWNER", required: false, note: "Tài khoản hoặc tổ chức chứa repo (mặc định: chủ token)" },
       { key: "GITHUB_PRIVATE", required: false, note: "true/false — repo riêng tư (mặc định true)" },
     ],

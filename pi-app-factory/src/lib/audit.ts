@@ -44,7 +44,13 @@ async function gh<T>(url: string): Promise<T> {
   // Token quản trị hết hạn/sai → thử lại không token (repo công khai vẫn đọc được)
   if (r.status === 401 && process.env.GITHUB_TOKEN) r = await fetch(url, { headers: { Accept: "application/vnd.github+json", "User-Agent": "pi-app-factory" }, cache: "no-store" });
   if (r.status === 401) throw new HttpError(502, "GitHub từ chối xác thực. Nhờ quản trị kiểm tra plugin GitHub.");
-  if (r.status === 404) throw new HttpError(404, "Không thấy repo. Repo riêng tư cần quản trị cấu hình plugin GitHub (GITHUB_TOKEN) có quyền đọc repo đó.");
+  if (r.status === 404)
+    throw new HttpError(
+      404,
+      process.env.GITHUB_TOKEN
+        ? "Không thấy repo. Kiểm tra lại link; nếu repo riêng tư, token GitHub trong 🔌 Plugin cần được cấp quyền đọc (Contents: Read) cho repo này."
+        : "Không thấy repo. Repo riêng tư cần token GitHub: quản trị vào ☰ Thêm → 🔌 Plugin kết nối → GitHub để cấu hình (cấp quyền Contents: Read cho repo này). Hoặc chuyển repo sang công khai.",
+    );
   if (r.status === 403) throw new HttpError(429, "GitHub đang giới hạn lượt đọc. Thử lại sau ít phút hoặc nhờ quản trị cấu hình plugin GitHub.");
   if (!r.ok) throw new HttpError(502, `GitHub lỗi ${r.status}`);
   return r.json() as Promise<T>;
