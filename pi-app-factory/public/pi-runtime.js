@@ -25,11 +25,20 @@
     return typeof window.Pi !== "undefined" && (/PiBrowser/i.test(navigator.userAgent) || !!cfg.sandbox);
   }
 
+  var initPromise = null;
+  // Pi SDK 2.0: Pi.init trả về Promise — phải chờ xong mới authenticate/createPayment
   function init() {
-    if (inited || preview) return;
-    if (typeof window.Pi === "undefined") throw new Error("Hãy mở app trong Pi Browser.");
-    window.Pi.init({ version: "2.0", sandbox: !!cfg.sandbox });
-    inited = true;
+    if (preview) return Promise.resolve();
+    if (typeof window.Pi === "undefined") return Promise.reject(new Error("Hãy mở app trong Pi Browser. / Please open this app in Pi Browser."));
+    if (!initPromise) {
+      initPromise = Promise.resolve(window.Pi.init({ version: "2.0", sandbox: !!cfg.sandbox })).then(function () {
+        inited = true;
+      }, function (e) {
+        initPromise = null;
+        throw e;
+      });
+    }
+    return initPromise;
   }
 
   function onIncompletePaymentFound(payment) {
@@ -47,8 +56,9 @@
         PiApp.user = { username: "demo_user" };
         return Promise.resolve(PiApp.user);
       }
-      init();
-      return window.Pi.authenticate(["username", "payments"], onIncompletePaymentFound).then(function (auth) {
+      return init().then(function () {
+        return window.Pi.authenticate(["username", "payments"], onIncompletePaymentFound);
+      }).then(function (auth) {
         PiApp.user = { username: auth.user.username };
         window.dispatchEvent(new CustomEvent("piapp:login", { detail: PiApp.user }));
         return PiApp.user;

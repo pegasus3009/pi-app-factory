@@ -1,5 +1,17 @@
 // AI giả lập (AI_MOCK=true) để chạy thử toàn bộ pipeline mà không tốn chi phí AI.
 export function mockGenerate(stage: string, prompt: string): string {
+  if (stage === "listing") {
+    return JSON.stringify({
+      nameEn: "Demo Pi App",
+      taglineEn: "Do more with Pi, simply",
+      descShortEn: "A simple demo app for Pioneers.",
+      descLongEn: "Demo Pi App helps Pioneers try a simple service and pay with Pi securely inside Pi Browser.",
+      category: "Utilities",
+      keywords: ["pi", "demo", "utility"],
+      logoSvg: "<svg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'><rect width='512' height='512' rx='112' fill='#6D28D9'/><circle cx='256' cy='256' r='120' fill='#F5B300'/><script>alert(1)</script></svg>",
+      demoScript: "0:00–0:20 Màn hình chào / Welcome screen\n0:20–1:00 Đăng nhập Pi / Pi login\n1:00–2:00 Thanh toán Test-π / Test-π payment",
+    });
+  }
   if (stage === "policy_redirect") {
     return JSON.stringify({
       alternatives: [

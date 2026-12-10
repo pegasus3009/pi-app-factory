@@ -2,7 +2,7 @@ import { designSpec } from "../design";
 import { generate, extractJson, extractHtml } from "./providers";
 import { loadSkills, resolveSkills, suggestAppType } from "../skills";
 import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
-import type { Blueprint, IdeaBrief, PolicyAlternative, Project } from "../types";
+import type { Blueprint, IdeaBrief, PolicyAlternative, Project, ProjectListing } from "../types";
 import { HttpError } from "../session";
 
 const RUNTIME_CONTRACT = `
@@ -246,4 +246,63 @@ export function qaCheck(html: string) {
   const critical = ["doctype", "viewport", "no_passphrase", "terms", "privacy"];
   const passed = checks.filter((c) => critical.includes(c.key)).every((c) => c.ok);
   return { passed, checks };
+}
+
+/** Làm sạch SVG do AI sinh: chỉ giữ thẻ <svg> tĩnh, bỏ script, sự kiện, liên kết ngoài. */
+export function sanitizeSvg(svg: string): string | undefined {
+  const m = svg.match(/<svg[\s\S]*<\/svg>/i);
+  if (!m) return undefined;
+  let out = m[0]
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "")
+    .replace(/(href|xlink:href)\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, "")
+    .replace(/javascript:/gi, "");
+  if (!/xmlns=/.test(out)) out = out.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  return out.length <= 20000 ? out : undefined;
+}
+
+/** AI soạn hồ sơ niêm yết: tên/mô tả tiếng Anh, logo SVG, từ khoá, kịch bản video demo ≤ 3 phút. */
+export async function generateListing(p: Project): Promise<ProjectListing> {
+  const b = p.brief;
+  const out = await generate({
+    userId: p.userId,
+    projectId: p.id,
+    stage: "listing",
+    effort: "low",
+    minCredits: 3,
+    system:
+      "Bạn là chuyên gia ra mắt sản phẩm trên hệ sinh thái Pi Network. Viết hồ sơ niêm yết chuyên nghiệp, trung thực, không hứa lợi nhuận, không nhắc giá trị Pi, không dùng thương hiệu của bên khác. Trả lời CHỈ bằng JSON.",
+    prompt: `App: ${b?.appName ?? p.name}${p.domainPi ? ` (domain ${p.domainPi})` : ""}
+Khẩu hiệu: ${b?.tagline ?? ""}
+Mục tiêu: ${b?.goal ?? p.idea}
+Người dùng: ${b?.audience ?? ""}
+Tính năng: ${(b?.features ?? []).join("; ")}
+Cách dùng Pi: ${b?.piUsage ?? ""}
+${p.direction ? `Định hướng: ${p.direction}\n` : ""}Màu chủ đạo: ${p.blueprint?.colors?.primary ?? "#6D28D9"}
+
+Trả về JSON:
+{
+  "nameEn": "tên app tiếng Anh ≤ 30 ký tự",
+  "taglineEn": "khẩu hiệu tiếng Anh ≤ 60 ký tự",
+  "descShortEn": "mô tả ngắn tiếng Anh ≤ 120 ký tự",
+  "descLongEn": "mô tả dài tiếng Anh 80–150 từ: vấn đề, giải pháp, tính năng chính, cách dùng Pi",
+  "category": "một danh mục, vd Education / Utilities / Entertainment / Shopping / Social / Lifestyle",
+  "keywords": ["5–8 từ khoá tiếng Anh"],
+  "logoSvg": "<svg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'>…</svg> — logo phẳng, hiện đại, nền tròn hoặc bo góc, 2–3 màu, hình biểu tượng đơn giản; KHÔNG chữ dài, KHÔNG dùng logo Pi Network, KHÔNG script/ảnh ngoài",
+  "demoScript": "kịch bản video demo ≤ 3 phút bằng tiếng Việt, chia mốc thời gian (0:00–0:20 …), mỗi mốc: màn hình cần quay + lời thoại ngắn (có câu tiếng Anh tương ứng)"
+}`,
+  });
+  const r = extractJson<Partial<ProjectListing> & { logoSvg?: string }>(out.text);
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
+  return {
+    nameEn: str(r.nameEn, 40),
+    taglineEn: str(r.taglineEn, 90),
+    descShortEn: str(r.descShortEn, 160),
+    descLongEn: str(r.descLongEn, 1500),
+    category: str(r.category, 40),
+    keywords: Array.isArray(r.keywords) ? r.keywords.map((k) => String(k).slice(0, 30)).slice(0, 10) : undefined,
+    logoSvg: typeof r.logoSvg === "string" ? sanitizeSvg(r.logoSvg) : undefined,
+    demoScript: str(r.demoScript, 4000),
+  };
 }

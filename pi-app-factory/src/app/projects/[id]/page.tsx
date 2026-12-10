@@ -9,6 +9,10 @@ import PublishPanel from "@/components/PublishPanel";
 import DesignPicker from "@/components/DesignPicker";
 import { designSpec, suggestDesign, type DesignSelection } from "@/lib/design";
 import { useMe } from "@/components/useMe";
+import { useUiMode } from "@/components/useUiMode";
+import { PHASES, SIMPLE, setUiMode } from "@/lib/simple";
+import Preflight from "@/components/Preflight";
+import AgentKit from "@/components/AgentKit";
 
 type State = "locked" | "todo" | "running" | "waiting_user" | "done" | "failed";
 interface StepRun { key: string; state: State; error?: string; evidence?: Record<string, unknown> }
@@ -43,8 +47,10 @@ export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<Data | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"preview" | "chat" | "brief" | "versions" | "payments" | "publish">("preview");
+  const [tab, setTab] = useState<"preview" | "chat" | "brief" | "versions" | "payments" | "publish" | "preflight">("preview");
   const { me } = useMe();
+  const mode = useUiMode();
+  const simple = mode === "simple";
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -103,61 +109,162 @@ export default function ProjectPage() {
     refreshMe();
   };
 
+  const modeToggle = (
+    <div className="flex overflow-hidden rounded-lg border border-violet-200 text-xs">
+      <button onClick={() => setUiMode("simple")} className={`px-2.5 py-1 ${simple ? "bg-violet-700 text-white" : ""}`}>🙂 Đơn giản</button>
+      <button onClick={() => setUiMode("pro")} className={`px-2.5 py-1 ${!simple ? "bg-violet-700 text-white" : ""}`}>🛠 Chuyên gia</button>
+    </div>
+  );
+  const doneCount = p.steps.filter((s) => s.state === "done").length;
+  const pct = Math.round((doneCount / p.steps.length) * 100);
+  const sx = SIMPLE[activeKey];
+
+  const stepSection = simple ? (
+    <section className="card space-y-4">
+      <div className="space-y-1">
+        <h2 className="text-xl font-bold">{sx?.title ?? def.title}</h2>
+        {sx && run.state !== "done" && <p className="rounded-lg bg-violet-50 px-3 py-2 text-sm"><b>Việc cần làm:</b> {sx.todo}</p>}
+        {sx && (
+          <details className="text-sm text-violet-900/70">
+            <summary className="cursor-pointer text-violet-700">❓ Tại sao có bước này?</summary>
+            <p className="mt-1">{sx.why}</p>
+          </details>
+        )}
+      </div>
+      {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {run.state === "failed" && run.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{run.error}</p>}
+      {run.state === "running" && <p className="animate-pulse text-violet-700">⏳ Đang làm việc, bạn chờ một chút nhé…</p>}
+      <StepPanel key={`${activeKey}:${run.state}`} d={d} stepKey={activeKey} run={run} act={act} busy={busy} simple />
+    </section>
+  ) : (
+    <section className="card space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs">{KIND[def.kind]}</span>
+        <h2 className="text-lg font-bold">{def.title}</h2>
+        <span className="text-sm text-violet-900/50">— {def.description}</span>
+      </div>
+      {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {run.state === "failed" && run.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{run.error}</p>}
+      {run.state === "running" && <p className="animate-pulse text-violet-700">⏳ AI đang làm việc… (có thể mất 1–3 phút với bước sinh app)</p>}
+      <StepPanel key={`${activeKey}:${run.state}`} d={d} stepKey={activeKey} run={run} act={act} busy={busy} />
+    </section>
+  );
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
-      <aside className="card h-fit space-y-1 lg:sticky lg:top-20">
-        <h1 className="text-lg font-bold">{p.name}</h1>
-        <p className="mb-3 text-xs text-violet-900/50">{p.domainPi ?? p.slug}</p>
-        {d.pipeline.map((s, i) => {
-          const r = p.steps.find((x) => x.key === s.key)!;
-          const header = i === 0 || d.pipeline[i - 1].stage !== s.stage ? s.stage : null;
-          return (
-            <div key={s.key}>
-              {header && <div className="mt-3 mb-1 text-xs font-semibold text-violet-900/50">{header}</div>}
-              <button
-                disabled={r.state === "locked"}
-                onClick={() => setSel(s.key)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm disabled:opacity-40 ${activeKey === s.key ? "bg-violet-100" : "hover:bg-violet-50"}`}
-              >
-                <span>{ICON[r.state]}</span>
-                <span className="flex-1">{s.title}</span>
-                <span className="text-[10px] text-violet-900/40">{s.kind}</span>
-              </button>
+    <div className={simple ? "mx-auto max-w-4xl space-y-6" : "grid gap-6 lg:grid-cols-[300px_1fr]"}>
+      {simple ? (
+        <section className="card space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-bold">{p.brief?.appName ?? p.name}</h1>
+              <p className="text-xs text-violet-900/50">{p.domainPi ?? p.slug}</p>
             </div>
-          );
-        })}
-      </aside>
+            {modeToggle}
+          </div>
+          <div>
+            <div className="mb-1 flex justify-between text-xs text-violet-900/60">
+              <span>Tiến độ / Progress</span>
+              <span>{pct}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-violet-100">
+              <div className="h-2 rounded-full bg-violet-600 transition-all" style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+          <ol className="grid grid-cols-3 gap-2">
+            {PHASES.map((ph, i) => {
+              const runs = ph.steps.map((k) => p.steps.find((x) => x.key === k)).filter(Boolean) as StepRun[];
+              const done = runs.every((r) => r.state === "done");
+              const active = (ph.steps as readonly string[]).includes(activeKey);
+              const started = runs.some((r) => r.state !== "locked");
+              return (
+                <li key={ph.id}>
+                  <button
+                    disabled={!started}
+                    onClick={() => {
+                      const first = runs.find((r) => r.state !== "done" && r.state !== "locked") ?? runs.filter((r) => r.state !== "locked").at(-1);
+                      if (first) setSel(first.key);
+                    }}
+                    className={`w-full rounded-xl border p-2 text-left transition disabled:opacity-40 ${active ? "border-violet-600 bg-violet-50" : "border-violet-100"}`}
+                  >
+                    <span className="text-xs text-violet-900/50">Bước {i + 1}</span>
+                    <b className="block text-sm">{done ? "✅" : ph.icon} {ph.title}</b>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {(() => {
+            const ph = PHASES.find((x) => (x.steps as readonly string[]).includes(activeKey));
+            if (!ph) return null;
+            return (
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {ph.steps.map((k) => {
+                  const r = p.steps.find((x) => x.key === k);
+                  if (!r) return null;
+                  return (
+                    <button
+                      key={k}
+                      disabled={r.state === "locked"}
+                      onClick={() => setSel(k)}
+                      className={`rounded-full border px-2.5 py-1 disabled:opacity-40 ${k === activeKey ? "border-violet-700 bg-violet-700 text-white" : "border-violet-200"}`}
+                    >
+                      {ICON[r.state]} {SIMPLE[k]?.title ?? k}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </section>
+      ) : (
+        <aside className="card h-fit space-y-1 lg:sticky lg:top-20">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h1 className="truncate text-lg font-bold">{p.name}</h1>
+            {modeToggle}
+          </div>
+          <p className="mb-3 text-xs text-violet-900/50">{p.domainPi ?? p.slug}</p>
+          {d.pipeline.map((s, i) => {
+            const r = p.steps.find((x) => x.key === s.key)!;
+            const header = i === 0 || d.pipeline[i - 1].stage !== s.stage ? s.stage : null;
+            return (
+              <div key={s.key}>
+                {header && <div className="mt-3 mb-1 text-xs font-semibold text-violet-900/50">{header}</div>}
+                <button
+                  disabled={r.state === "locked"}
+                  onClick={() => setSel(s.key)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm disabled:opacity-40 ${activeKey === s.key ? "bg-violet-100" : "hover:bg-violet-50"}`}
+                >
+                  <span>{ICON[r.state]}</span>
+                  <span className="flex-1">{s.title}</span>
+                  <span className="text-[10px] text-violet-900/40">{s.kind}</span>
+                </button>
+              </div>
+            );
+          })}
+        </aside>
+      )}
 
       <div className="min-w-0 space-y-6">
-        <section className="card space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs">{KIND[def.kind]}</span>
-            <h2 className="text-lg font-bold">{def.title}</h2>
-            <span className="text-sm text-violet-900/50">— {def.description}</span>
-          </div>
-          {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
-          {run.state === "failed" && run.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{run.error}</p>}
-          {run.state === "running" && <p className="animate-pulse text-violet-700">⏳ AI đang làm việc… (có thể mất 1–3 phút với bước sinh app)</p>}
-          <StepPanel key={`${activeKey}:${run.state}`} d={d} stepKey={activeKey} run={run} act={act} busy={busy} />
-        </section>
+        {stepSection}
 
         <section className="card">
           <div className="mb-4 flex flex-wrap gap-1 text-sm">
             {(
               [
                 ["preview", "Xem trước"],
-                ["chat", "Chỉnh sửa bằng chat"],
-                ["brief", "Brief & Blueprint"],
+                ["chat", simple ? "Chỉnh sửa" : "Chỉnh sửa bằng chat"],
+                ["preflight", "✅ Kiểm tra phát hành"],
+                ...(simple ? [] : ([["brief", "Brief & Blueprint"]] as const)),
                 ["versions", `Phiên bản (${p.versions.length})`],
                 ["payments", "Giao dịch"],
-                ...(me?.isAdmin ? ([["publish", "🔌 Xuất bản"]] as const) : []),
+                ...(me?.isAdmin && !simple ? ([["publish", "🔌 Xuất bản"]] as const) : []),
               ] as const
             ).map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 ${tab === k ? "bg-violet-700 text-white" : "hover:bg-violet-50"}`}>
                 {l}
               </button>
             ))}
-            {p.versions.length > 0 && (
+            {p.versions.length > 0 && !simple && (
               <a className="ml-auto rounded-lg px-3 py-1.5 text-violet-700 hover:bg-violet-50" href={`/api/projects/${id}/export`}>
                 ⬇ Xuất mã nguồn
               </a>
@@ -182,6 +289,17 @@ export default function ProjectPage() {
           )}
           {tab === "publish" && me?.isAdmin && (
             <PublishPanel projectId={id} integrations={p.integrations} hasDeployment={!!p.deployments.testnet} onDone={load} />
+          )}
+          {tab === "preflight" && (
+            <Preflight
+              projectId={id}
+              onChange={load}
+              onGoStep={(k) => {
+                setSel(k);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onGoTab={(t) => setTab(t as typeof tab)}
+            />
           )}
           {tab === "chat" && <Chat d={d} id={id} reload={load} setBusy={setBusy} />}
           {tab === "brief" && <BriefView p={p} />}
@@ -208,7 +326,7 @@ export default function ProjectPage() {
   );
 }
 
-function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; run: StepRun; act: (k: string, p?: Record<string, unknown>) => void; busy: boolean }) {
+function StepPanel({ d, stepKey, run, act, busy, simple = false }: { d: Data; stepKey: string; run: StepRun; act: (k: string, p?: Record<string, unknown>) => void; busy: boolean; simple?: boolean }) {
   const p = d.project;
   const [brief, setBrief] = useState<Brief | undefined>(p.brief);
   const [manual, setManual] = useState<Record<string, boolean>>(d.checklist.saved || {});
@@ -413,6 +531,34 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
           {run.state !== "done" && <button className="btn" disabled={busy} onClick={() => act("mainnet_checklist", { checklist: manual })}>Kiểm tra checklist</button>}
         </div>
       );
+    case "testnet_payment":
+    case "mainnet_smoke": {
+      if (run.state === "done")
+        return <p className="text-sm">✅ Đã có giao dịch {stepKey === "testnet_payment" ? "Test-π" : "Pi thật"} hoàn tất — luồng thanh toán chạy tốt.</p>;
+      const base = stepKey === "testnet_payment" ? d.urls.testnet : d.urls.mainnet;
+      const testUrl = `${base.replace(/\/$/, "")}/pi-test`;
+      const g = d.guides[stepKey];
+      return (
+        <div className="space-y-3 text-sm">
+          <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
+            <p className="font-semibold">⚡ Thử thanh toán một chạm / One-tap payment test</p>
+            <p>
+              Mở trang dưới đây <b>trong Pi Browser</b> và bấm «Bắt đầu thử». Trang sẽ đăng nhập, tạo giao dịch 0.01 π, duyệt và xác nhận — rồi tự đánh dấu bước này.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <a className="btn" href={testUrl} target="_blank" rel="noreferrer">📱 Mở trang thử thanh toán</a>
+              <button className="rounded-lg border border-violet-200 bg-white px-3 py-1.5" onClick={() => navigator.clipboard.writeText(testUrl)}>📋 Chép link</button>
+            </div>
+            <code className="block break-all text-xs text-violet-900/60">{testUrl}</code>
+          </div>
+          {simple ? (
+            <button className="rounded-lg border border-violet-200 px-3 py-1.5" disabled={busy} onClick={() => act(stepKey)}>🔄 Tôi đã thử xong — kiểm tra lại</button>
+          ) : (
+            g && <GuideCardView guide={g} busy={busy} onConfirm={(values) => act(stepKey, values)} />
+          )}
+        </div>
+      );
+    }
     case "launch":
       return (
         <div className="space-y-2 text-sm">
@@ -424,10 +570,20 @@ function StepPanel({ d, stepKey, run, act, busy }: { d: Data; stepKey: string; r
     default: {
       const g = d.guides[stepKey];
       if (!g) return null;
-      return run.state === "done" ? (
-        <p className="text-sm">✅ Đã hoàn tất bước này.</p>
-      ) : (
-        <GuideCardView guide={g} busy={busy} onConfirm={(values) => act(stepKey, values)} />
+      if (run.state === "done") return <p className="text-sm">✅ Đã hoàn tất bước này.</p>;
+      const reg = stepKey === "testnet_register" || stepKey === "mainnet_register";
+      return (
+        <div className="space-y-3">
+          <GuideCardView guide={g} busy={busy} onConfirm={(values) => act(stepKey, values)} />
+          {reg && (
+            <AgentKit
+              appName={p.brief?.appName ?? p.name}
+              tagline={p.brief?.tagline ?? ""}
+              network={stepKey === "testnet_register" ? "testnet" : "mainnet"}
+              appUrl={stepKey === "testnet_register" ? d.urls.testnet : d.urls.mainnet}
+            />
+          )}
+        </div>
       );
     }
   }

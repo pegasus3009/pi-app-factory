@@ -126,6 +126,8 @@ export interface Project {
   registrations: Partial<Record<Network, PiRegistration>>;
   deployments: Partial<Record<Network, Deployment>>;
   integrations?: ProjectIntegrations;
+  /** Hồ sơ niêm yết (listing / hackathon): tên & mô tả tiếng Anh, logo, ảnh xem trước, kịch bản demo. */
+  listing?: ProjectListing;
   checklist: Record<string, boolean>;
   chat: { role: "user" | "assistant"; text: string; at: string }[];
   batchId?: string;
@@ -192,6 +194,20 @@ export interface PluginEvent {
   detail?: string;
   projectId?: string;
   at: string;
+}
+
+export interface ProjectListing {
+  nameEn?: string;
+  taglineEn?: string;
+  descShortEn?: string;
+  descLongEn?: string;
+  category?: string;
+  keywords?: string[];
+  logoSvg?: string;
+  previews?: string[]; // data URL JPEG/PNG, tối đa 5
+  demoScript?: string;
+  demoVideoDone?: boolean;
+  updatedAt?: string;
 }
 
 /** Kết quả xuất bản ra dịch vụ ngoài của một dự án. */

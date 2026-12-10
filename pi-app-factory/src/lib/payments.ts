@@ -1,4 +1,5 @@
 import { emitEvent } from "./plugins";
+import { setStep } from "./pipeline";
 import { read, write, id, now, audit } from "./db";
 import { approvePayment, completePayment, getPayment, type PiPaymentDTO } from "./pi";
 import { decrypt } from "./crypto";
@@ -61,8 +62,20 @@ export async function appComplete(hostSlug: string, paymentId: string, txid: str
   const { apiKey, project, network } = await appKey(hostSlug);
   const dto = await completePayment(apiKey, paymentId, txid);
   const saved = await upsertPayment(dto, { projectId: project.id, network, status: "completed", txid });
+  await markPaymentStep(project.id, network, saved);
   emitEvent("payment.completed", { projectId: project.id, app: project.name, network, paymentId, amount: dto.amount, memo: dto.memo, txid }).catch(() => undefined);
   return saved;
+}
+
+/** Giao dịch hoàn tất đầu tiên trên mỗi mạng → tự đánh dấu bước «Giao dịch Test-Pi» / «Kiểm tra Mainnet» (nếu đã mở). */
+async function markPaymentStep(projectId: string, network: Network, pay: AppPayment) {
+  const key = network === "testnet" ? "testnet_payment" : "mainnet_smoke";
+  await write((db) => {
+    const p = db.projects.find((x) => x.id === projectId);
+    const s = p?.steps.find((x) => x.key === key);
+    if (!p || !s || !["todo", "waiting_user", "failed"].includes(s.state)) return;
+    setStep(p, key, "done", { evidence: { paymentId: pay.id, txid: pay.txid, amount: pay.amount, auto: true } });
+  });
 }
 
 /** Thanh toán dở dang (Pi.authenticate → onIncompletePaymentFound): hoàn tất nếu đã có txid. */
@@ -72,7 +85,9 @@ export async function appIncomplete(hostSlug: string, paymentId: string) {
   const txid = dto.transaction?.txid;
   if (txid && !dto.status.developer_completed) {
     const done = await completePayment(apiKey, paymentId, txid);
-    return upsertPayment(done, { projectId: project.id, network, status: "completed", txid });
+    const saved = await upsertPayment(done, { projectId: project.id, network, status: "completed", txid });
+    await markPaymentStep(project.id, network, saved);
+    return saved;
   }
   return upsertPayment(dto, { projectId: project.id, network, status: dto.status.cancelled || dto.status.user_cancelled ? "cancelled" : "approved" });
 }

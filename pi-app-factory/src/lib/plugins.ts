@@ -8,7 +8,7 @@ import { injectRuntime } from "./render";
 import { HOME, NAV, ONBOARDING, PAY, STYLES } from "./design";
 import type { AIRoute, Network, PluginEvent, Project, ProjectIntegrations } from "./types";
 
-export type PluginId = "design" | "github" | "vercel" | "netlify" | "hostinger" | "cloudflare" | "anthropic" | "openai" | "gemini" | "webhook";
+export type PluginId = "design" | "pi-mcp" | "github" | "vercel" | "netlify" | "hostinger" | "cloudflare" | "anthropic" | "openai" | "gemini" | "webhook";
 
 const env = (k: string) => (process.env[k] || "").trim();
 const now = () => new Date().toISOString();
@@ -28,6 +28,14 @@ export const PLUGINS: {
     what: "Kho hệ thiết kế chuẩn: phong cách màu/chữ/bo góc + mẫu bố cục trang chủ, onboarding, điều hướng, thanh toán Pi. Chọn ở bước duyệt Blueprint hoặc «Đổi phong cách» sau khi sinh app.",
     env: [],
     docs: "/plugins",
+  },
+  {
+    id: "pi-mcp",
+    group: "code",
+    name: "Pi Developers MCP (Developer Web Console)",
+    what: "Máy chủ MCP chính thức của Pi (developers.minepi.com/mcp) để AI agent tạo app, đặt URL, xác minh domain. Kiểm tra kết nối để xem máy chủ Factory có gọi được và cần xác thực kiểu gì; mỗi dự án có «🤖 Đăng ký bằng AI agent» ở bước đăng ký.",
+    env: [],
+    docs: "https://developers.minepi.com/agents",
   },
   {
     id: "github",
@@ -188,6 +196,25 @@ export async function testPlugin(id: PluginId): Promise<string> {
 
 async function testInner(id: PluginId): Promise<string> {
   switch (id) {
+    case "pi-mcp": {
+      // Thăm dò theo chuẩn MCP: initialize (Streamable HTTP) + metadata OAuth (RFC 9728) nếu bị yêu cầu xác thực
+      const url = "https://developers.minepi.com/mcp";
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "pi-app-factory", version: "1" } } }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const auth = res.headers.get("www-authenticate") || "";
+      if (res.status === 401) {
+        const meta = auth.match(/resource_metadata="([^"]+)"/)?.[1] ?? "https://developers.minepi.com/.well-known/oauth-protected-resource/mcp";
+        const m = await fetch(meta, { signal: AbortSignal.timeout(15_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const servers = (m?.authorization_servers ?? []).join(", ");
+        return `MCP trả 401 — cần đăng nhập Pi (OAuth). Máy chủ xác thực: ${servers || "không công bố"}. Tích hợp trực tiếp cần luồng OAuth cho từng người dùng; hiện dùng «🤖 Đăng ký bằng AI agent» trong từng dự án.`;
+      }
+      const text = (await res.text()).slice(0, 300);
+      return `MCP phản hồi HTTP ${res.status}. ${text ? "Nội dung: " + text : ""}`;
+    }
     case "design":
       return `Kho thiết kế sẵn sàng: ${STYLES.length} phong cách, ${HOME.length} bố cục trang chủ, ${ONBOARDING.length} kiểu onboarding, ${NAV.length} kiểu điều hướng, ${PAY.length} kiểu thanh toán Pi.`;
     case "github": {
