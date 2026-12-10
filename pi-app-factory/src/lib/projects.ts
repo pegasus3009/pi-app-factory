@@ -1,6 +1,6 @@
 import { read, write, id, now, audit } from "./db";
 import { initialSteps, setStep, resetFrom, MAINNET_CHECKLIST, stepDef } from "./pipeline";
-import { analyzeIdea, suggestCompliantDirections, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
+import { analyzeIdea, suggestCompliantDirections, generateListing, makeBlueprint, buildApp, qaCheck, editApp } from "./ai/agents";
 import { encrypt } from "./crypto";
 import { quickPolicyCheck } from "./policy";
 import { emitEvent } from "./plugins";
@@ -409,4 +409,38 @@ export function publicProject(p: Project) {
     Object.entries(p.registrations).map(([k, r]) => [k, r ? { ...r, encryptedApiKey: r.encryptedApiKey ? "••••" : undefined } : r]),
   );
   return { ...p, registrations: regs, versions: p.versions.map(({ html, ...v }) => ({ ...v, size: html.length })) };
+}
+
+/* ---------- Hồ sơ niêm yết (listing) ---------- */
+const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export async function updateListing(userId: string, projectId: string, patch: Record<string, unknown>) {
+  await getProject(userId, projectId);
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
+  return mutate(projectId, (x) => {
+    const l = (x.listing ??= {});
+    for (const [k, n] of [["nameEn", 40], ["taglineEn", 90], ["descShortEn", 160], ["descLongEn", 1500], ["category", 40], ["demoScript", 4000]] as const) {
+      if (k in patch) l[k] = str(patch[k], n) || undefined;
+    }
+    if ("keywords" in patch && Array.isArray(patch.keywords)) l.keywords = patch.keywords.map((k) => String(k).slice(0, 30)).slice(0, 10);
+    if ("demoVideoDone" in patch) l.demoVideoDone = Boolean(patch.demoVideoDone);
+    if (typeof patch.addPreview === "string") {
+      const img = patch.addPreview;
+      if (!IMG_RE.test(img) || img.length > 800_000) throw new HttpError(400, "Ảnh không hợp lệ hoặc quá lớn (tối đa ~600KB).");
+      l.previews = [...(l.previews ?? []), img].slice(-5);
+    }
+    if (typeof patch.removePreview === "number") l.previews = (l.previews ?? []).filter((_, i) => i !== patch.removePreview);
+    l.updatedAt = now();
+  });
+}
+
+export async function generateProjectListing(userId: string, projectId: string) {
+  const p = await getProject(userId, projectId);
+  if (!p.brief) throw new HttpError(400, "Hãy hoàn tất bước phân tích ý tưởng trước.");
+  const gen = await generateListing(p);
+  return mutate(projectId, (x) => {
+    const l = (x.listing ??= {});
+    for (const [k, v] of Object.entries(gen)) if (v !== undefined && v !== "") (l as Record<string, unknown>)[k] = v;
+    l.updatedAt = now();
+  });
 }

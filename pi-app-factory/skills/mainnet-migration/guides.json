@@ -13,17 +13,32 @@
     "title": "Cấu hình app Mainnet trên Developer Portal",
     "estimatedTime": "5 phút",
     "steps": [
-      "Mở develop.pi trong Pi Browser.",
-      "Hoàn tất các mục checklist còn thiếu của app trên Portal.",
+      "Mở Developer Web Console (developers.minepi.com) hoặc develop.pi trong Pi Browser, tạo app MỚI với mạng Production / Mainnet.",
+      "Hoàn tất các mục checklist còn thiếu của app trên Console (ví app, thông tin, logo…).",
       "Tạo/cấu hình app cho mạng Pi Mainnet theo quy trình hiện hành của Pi.",
       "App URL Mainnet — dán: {{mainnetUrl}}",
       "Tạo API Key Mainnet (tách biệt hoàn toàn với Testnet) và sao chép validation key Mainnet."
     ],
-    "copy": { "mainnetUrl": "{{mainnetUrl}}" },
+    "copy": {
+      "mainnetUrl": "{{mainnetUrl}}"
+    },
     "inputs": [
-      { "name": "apiKey", "label": "API Key (Mainnet)", "secret": true, "required": true },
-      { "name": "validationKey", "label": "Validation key (Mainnet)", "required": true },
-      { "name": "walletAddress", "label": "Địa chỉ ví app Mainnet (công khai, không bắt buộc)", "required": false }
+      {
+        "name": "apiKey",
+        "label": "API Key (Mainnet)",
+        "secret": true,
+        "required": true
+      },
+      {
+        "name": "validationKey",
+        "label": "Validation key (Mainnet)",
+        "required": true
+      },
+      {
+        "name": "walletAddress",
+        "label": "Địa chỉ ví app Mainnet (công khai, không bắt buộc)",
+        "required": false
+      }
     ],
     "warning": "Giao dịch Mainnet dùng Pi thật. Hãy thử với số tiền nhỏ.",
     "confirm": "Lưu & triển khai Mainnet"
@@ -32,7 +47,7 @@
     "title": "Kiểm tra trên Mainnet",
     "estimatedTime": "3 phút",
     "steps": [
-      "Trên Portal, xác minh validation key cho URL {{mainnetUrl}}.",
+      "Trên Developer Console, xác minh URL {{mainnetUrl}} (validation key).",
       "Mở app Mainnet trong Pi Browser và thực hiện một giao dịch nhỏ do chính bạn xác nhận.",
       "Quay lại đây để hệ thống kiểm tra."
     ],

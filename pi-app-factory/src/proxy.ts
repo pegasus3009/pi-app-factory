@@ -17,7 +17,8 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   const url = request.nextUrl.clone();
-  url.pathname = pathname === "/validation-key.txt" ? `/a/${slug}/validation-key.txt` : `/a/${slug}`;
+  url.pathname =
+    pathname === "/validation-key.txt" ? `/a/${slug}/validation-key.txt` : pathname === "/pi-test" ? `/a/${slug}/pi-test` : `/a/${slug}`;
   return NextResponse.rewrite(url);
 }
 
