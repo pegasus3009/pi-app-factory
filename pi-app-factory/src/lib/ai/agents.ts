@@ -1,3 +1,4 @@
+import { designSpec } from "../design";
 import { generate, extractJson, extractHtml } from "./providers";
 import { loadSkills, resolveSkills, suggestAppType } from "../skills";
 import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
@@ -194,7 +195,7 @@ ${JSON.stringify(p.blueprint, null, 2)}
 Hướng dẫn từ các Skill:
 ${skills.map((s) => s.prompt).join("\n\n")}
 
-${p.blueprint.styleNotes ? `Yêu cầu giao diện của chủ app (ƯU TIÊN làm đúng):\n${p.blueprint.styleNotes}\n` : ""}
+${p.blueprint.design ? `${designSpec(p.blueprint.design)}\n` : ""}${p.blueprint.styleNotes ? `Yêu cầu giao diện của chủ app (ƯU TIÊN làm đúng):\n${p.blueprint.styleNotes}\n` : ""}
 Hãy viết app hoàn chỉnh bằng ngôn ngữ "${p.language}". Viết phần <style> và bố cục trang chủ TRƯỚC, script ở cuối <body> (để xem trước trực tiếp hiển thị sớm).`,
   });
   return sanitizeGeneratedHtml(extractHtml(out.text));

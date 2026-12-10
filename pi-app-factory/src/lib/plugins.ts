@@ -5,21 +5,30 @@ import { config } from "./config";
 import { read, write } from "./db";
 import { HttpError } from "./session";
 import { injectRuntime } from "./render";
+import { HOME, NAV, ONBOARDING, PAY, STYLES } from "./design";
 import type { AIRoute, Network, PluginEvent, Project, ProjectIntegrations } from "./types";
 
-export type PluginId = "github" | "vercel" | "netlify" | "hostinger" | "cloudflare" | "anthropic" | "openai" | "gemini" | "webhook";
+export type PluginId = "design" | "github" | "vercel" | "netlify" | "hostinger" | "cloudflare" | "anthropic" | "openai" | "gemini" | "webhook";
 
 const env = (k: string) => (process.env[k] || "").trim();
 const now = () => new Date().toISOString();
 
 export const PLUGINS: {
   id: PluginId;
-  group: "code" | "ai" | "hosting" | "domain" | "automation";
+  group: "design" | "code" | "ai" | "hosting" | "domain" | "automation";
   name: string;
   what: string;
   env: { key: string; required: boolean; note: string }[];
   docs: string;
 }[] = [
+  {
+    id: "design",
+    group: "design",
+    name: "Design reference (tích hợp sẵn)",
+    what: "Kho hệ thiết kế chuẩn: phong cách màu/chữ/bo góc + mẫu bố cục trang chủ, onboarding, điều hướng, thanh toán Pi. Chọn ở bước duyệt Blueprint hoặc «Đổi phong cách» sau khi sinh app.",
+    env: [],
+    docs: "/plugins",
+  },
   {
     id: "github",
     group: "code",
@@ -179,6 +188,8 @@ export async function testPlugin(id: PluginId): Promise<string> {
 
 async function testInner(id: PluginId): Promise<string> {
   switch (id) {
+    case "design":
+      return `Kho thiết kế sẵn sàng: ${STYLES.length} phong cách, ${HOME.length} bố cục trang chủ, ${ONBOARDING.length} kiểu onboarding, ${NAV.length} kiểu điều hướng, ${PAY.length} kiểu thanh toán Pi.`;
     case "github": {
       const u = await http<{ login: string }>("https://api.github.com/user", { headers: ghHeaders(), label: "GitHub" });
       return `Đã kết nối GitHub: @${u.login}${env("GITHUB_OWNER") ? ` → repo tạo dưới ${env("GITHUB_OWNER")}` : ""}`;

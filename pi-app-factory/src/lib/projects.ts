@@ -4,6 +4,7 @@ import { analyzeIdea, suggestCompliantDirections, makeBlueprint, buildApp, qaChe
 import { encrypt } from "./crypto";
 import { quickPolicyCheck } from "./policy";
 import { emitEvent } from "./plugins";
+import { normalizeDesign } from "./design";
 import { HttpError } from "./session";
 import { config } from "./config";
 import type { IdeaBrief, Network, Project } from "./types";
@@ -242,8 +243,10 @@ export async function userAction(userId: string, projectId: string, key: string,
         const q = quickPolicyCheck(notes);
         if (!q.allowed) throw new HttpError(422, q.reasons.join("; "));
       }
+      const design = normalizeDesign(payload.design);
       await mutate(projectId, (x) => {
         if (x.blueprint && notes !== undefined) x.blueprint.styleNotes = notes || undefined;
+        if (x.blueprint && payload.design !== undefined) x.blueprint.design = design;
         setStep(x, "blueprint_review", "done");
       });
       startAIStep(userId, projectId, "build").catch(() => undefined);
