@@ -123,6 +123,7 @@ export interface Project {
   steps: StepRun[];
   registrations: Partial<Record<Network, PiRegistration>>;
   deployments: Partial<Record<Network, Deployment>>;
+  integrations?: ProjectIntegrations;
   checklist: Record<string, boolean>;
   chat: { role: "user" | "assistant"; text: string; at: string }[];
   batchId?: string;
@@ -174,7 +175,33 @@ export interface AuditLog {
   createdAt: string;
 }
 
+/** Định tuyến AI cho một bước (do quản trị chọn). Giá USD / 1 triệu token để tính credit. */
+export interface AIRoute {
+  provider: "anthropic" | "openai" | "gemini";
+  model: string;
+  priceIn: number;
+  priceOut: number;
+}
+
+export interface PluginEvent {
+  plugin: string;
+  action: string;
+  ok: boolean;
+  detail?: string;
+  projectId?: string;
+  at: string;
+}
+
+/** Kết quả xuất bản ra dịch vụ ngoài của một dự án. */
+export interface ProjectIntegrations {
+  github?: { url: string; repo: string; version: number; commit: string; at: string };
+  vercel?: { url: string; deploymentId: string; version: number; at: string };
+  netlify?: { url: string; siteId: string; deploymentId: string; version: number; at: string };
+  cloudflare?: { hosts: string[]; at: string };
+}
+
 export interface DB {
+  pluginSettings?: { aiRoutes?: Record<string, AIRoute>; log?: PluginEvent[] };
   users: User[];
   aiConfigs: AIProviderConfig[];
   ledger: LedgerEntry[];

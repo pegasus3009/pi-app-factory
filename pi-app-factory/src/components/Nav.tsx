@@ -25,7 +25,7 @@ export default function Nav() {
         </Link>
         {me?.user && (
           <nav className="flex gap-1 overflow-x-auto text-sm">
-            {LINKS.map((l) => (
+            {[...LINKS, ...(me.isAdmin ? [{ href: "/plugins", label: "🔌 Plugin" }] : [])].map((l) => (
               <Link
                 key={l.href}
                 href={l.href}

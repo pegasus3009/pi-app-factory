@@ -6,7 +6,7 @@
   var cfg = window.PI_APP_CONFIG || { network: "preview" };
   var preview = cfg.network === "preview";
   var inited = false;
-  var api = "/api/apps/" + encodeURIComponent(cfg.hostSlug || "") + "/payments/";
+  var api = (cfg.apiBase || "") + "/api/apps/" + encodeURIComponent(cfg.hostSlug || "") + "/payments/";
 
   function post(action, body) {
     return fetch(api + action, {

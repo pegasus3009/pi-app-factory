@@ -4,6 +4,7 @@ import { api } from "@/lib/client";
 
 export interface Me {
   user: { id: string; username: string; plan: string } | null;
+  isAdmin?: boolean;
   settings: {
     appName: string;
     allowDevLogin: boolean;

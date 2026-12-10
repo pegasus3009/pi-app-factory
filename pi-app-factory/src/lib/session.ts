@@ -95,3 +95,15 @@ export async function upsertUser(piUid: string, username: string): Promise<User>
     return u;
   });
 }
+
+/** Quản trị: tên Pi nằm trong ADMIN_PI_USERNAMES (đăng nhập thử dev:* không bao giờ là quản trị). */
+export function isAdmin(u: { username: string; piUid?: string } | null | undefined) {
+  if (!u || u.piUid?.startsWith("dev:")) return false;
+  return config.adminUsernames.includes(u.username.toLowerCase());
+}
+
+export async function requireAdmin(): Promise<User> {
+  const u = await requireUser();
+  if (!isAdmin(u)) throw new HttpError(403, "Chỉ quản trị mới dùng được chức năng này.");
+  return u;
+}
