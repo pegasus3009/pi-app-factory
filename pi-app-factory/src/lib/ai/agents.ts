@@ -1,4 +1,5 @@
 import { designSpec } from "../design";
+import { templatePrompt } from "../templates";
 import { generate, extractJson, extractHtml } from "./providers";
 import { loadSkills, resolveSkills, suggestAppType } from "../skills";
 import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
@@ -69,6 +70,7 @@ export async function analyzeIdea(p: Project): Promise<IdeaBrief> {
       "Bạn là chuyên gia phân tích sản phẩm cho hệ sinh thái Pi Network. Bạn giúp người dùng phổ thông biến ý tưởng hoặc domain .pi thành Pi App khả thi, hữu ích, tuân thủ chính sách. Trả lời CHỈ bằng một khối JSON.",
     prompt: `${input}
 Ngôn ngữ app: ${p.language}
+${templatePrompt(p.templateId)}
 
 Danh mục loại app (app-type skill) hiện có:
 ${catalog}
@@ -149,6 +151,7 @@ export async function makeBlueprint(p: Project): Promise<Blueprint> {
     system: "Bạn là kiến trúc sư Pi App. Thiết kế app đơn giản, chạy tốt trên Pi Browser di động. Trả lời CHỈ bằng một khối JSON.",
     prompt: `Idea Brief:
 ${JSON.stringify(p.brief, null, 2)}
+${templatePrompt(p.templateId)}
 
 Skill đã chọn:
 ${skills.map((s) => s.prompt).join("\n\n")}

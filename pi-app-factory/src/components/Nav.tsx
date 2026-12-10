@@ -7,6 +7,9 @@ import { api } from "@/lib/client";
 const LINKS = [
   { href: "/dashboard", label: "Dự án" },
   { href: "/batch", label: "Hàng loạt" },
+  { href: "/import", label: "📥 Nhập app" },
+  { href: "/guides", label: "📖 Hướng dẫn" },
+  { href: "/hackathon", label: "🏆 Pi Next" },
   { href: "/skills", label: "Skill" },
   { href: "/settings", label: "AI & Credit" },
 ];

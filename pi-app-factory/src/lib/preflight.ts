@@ -2,7 +2,7 @@
 import { autoChecklist } from "./projects";
 import type { Project } from "./types";
 
-export type FixAction = "generate_listing" | "listing" | "capture" | "demo" | `step:${string}` | `tab:${string}`;
+export type FixAction = "generate_listing" | "listing" | "capture" | "demo" | "hackathon" | `step:${string}` | `tab:${string}`;
 
 export interface PreflightItem {
   key: string;
@@ -20,6 +20,8 @@ export async function computePreflight(p: Project) {
   const auto = await autoChecklist(p);
   const step = (k: string) => p.steps.find((s) => s.key === k)?.state === "done";
   const l = p.listing ?? {};
+  const h = p.hackathon ?? {};
+  const members = h.members ?? [];
   const items: PreflightItem[] = [
     { key: "policy", required: "testnet", label: "Nội dung hợp lệ với quy định Pi", ok: p.brief?.policy?.allowed !== false && !!p.brief, hint: "AI đã kiểm tra ý tưởng: không cờ bạc, không đầu tư/làm giàu, không mạo danh.", fix: "step:analyze" },
     { key: "built", required: "testnet", label: "App đã được sinh và qua kiểm thử tự động", ok: step("qa"), hint: "App có đủ cấu trúc, runtime Pi và hiển thị tốt trên điện thoại.", fix: "step:build" },
@@ -34,6 +36,8 @@ export async function computePreflight(p: Project) {
     { key: "logo", required: "listing", label: "Logo app", ok: !!l.logoSvg, hint: "AI vẽ logo phẳng, tải về PNG 512×512 để nộp.", fix: "generate_listing" },
     { key: "previews", required: "listing", label: "Ít nhất 3 ảnh xem trước (preview images)", ok: (l.previews?.length ?? 0) >= 3, hint: "Chụp tự động từ bản xem trước hoặc tải ảnh chụp màn hình lên.", fix: "capture" },
     { key: "demo_video", required: "listing", label: "Video demo ≤ 3 phút", ok: !!l.demoVideoDone, hint: "Quay màn hình điện thoại theo kịch bản AI soạn sẵn, rồi đánh dấu đã xong.", fix: "demo" },
+    { key: "pinet", required: "listing", label: "Tích hợp PiNet (app mở được ngoài Pi Browser)", ok: !!h.pinetDone, hint: "Pi Next bắt buộc PiNet: bật subdomain *.pinet.com trong Developer Portal (cần domain đã xác minh và app đã niêm yết).", fix: "hackathon" },
+    { key: "team", required: "listing", label: "Danh sách đội, mọi thành viên đã đăng ký Hackathon", ok: members.length > 0 && members.every((m) => m.registered), hint: "Mỗi thành viên tự đăng ký ở tab Hackathon trong Developer Console; một người nộp bài.", fix: "hackathon" },
     { key: "mainnet_registered", required: "mainnet", label: "Đã tạo app Mainnet và triển khai", ok: step("mainnet_register"), hint: "Bản chính thức cần app riêng, khoá riêng trên Developer Console.", fix: "step:mainnet_register" },
     { key: "mainnet_payment", required: "mainnet", label: "Đã thanh toán thật (số nhỏ) thành công", ok: step("mainnet_smoke"), hint: "Đảm bảo khách hàng đầu tiên thanh toán trơn tru.", fix: "step:mainnet_smoke" },
   ];
