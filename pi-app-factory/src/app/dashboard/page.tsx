@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { useMe, refreshMe } from "@/components/useMe";
 import PiLoginButton from "@/components/PiLoginButton";
+import { TEMPLATES } from "@/lib/templates";
 
 interface Row {
   id: string;
@@ -33,6 +34,7 @@ export default function Dashboard() {
   const [idea, setIdea] = useState("");
   const [domain, setDomain] = useState("");
   const [lang, setLang] = useState("vi");
+  const [tpl, setTpl] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -62,7 +64,7 @@ export default function Dashboard() {
     setBusy(true);
     setErr("");
     try {
-      const r = await api<{ id: string }>("/api/projects", { idea, domainPi: domain || undefined, language: lang });
+      const r = await api<{ id: string }>("/api/projects", { idea, domainPi: domain || undefined, language: lang, templateId: tpl || undefined });
       refreshMe();
       router.push(`/projects/${r.id}`);
     } catch (e) {
@@ -75,6 +77,32 @@ export default function Dashboard() {
     <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
       <form onSubmit={create} className="card h-fit space-y-4">
         <h2 className="text-lg font-bold">✨ Tạo Pi App mới</h2>
+        <div>
+          <label className="label">Bắt đầu từ mẫu (tuỳ chọn) / Start from a template</label>
+          <div className="grid grid-cols-2 gap-2">
+            {TEMPLATES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                title={t.desc}
+                onClick={() => {
+                  if (tpl === t.id) return setTpl("");
+                  setTpl(t.id);
+                  if (!idea.trim() || TEMPLATES.some((x) => x.ideaExample === idea)) setIdea(t.ideaExample);
+                }}
+                className={`rounded-xl border p-2 text-left text-xs transition ${tpl === t.id ? "border-violet-700 bg-violet-50 ring-2 ring-violet-200" : "border-violet-100 hover:border-violet-300"}`}
+              >
+                <b className="block text-sm">{t.icon} {t.name}</b>
+                <span className="text-violet-900/60">{t.desc}</span>
+              </button>
+            ))}
+          </div>
+          {tpl && (
+            <p className="mt-2 rounded-lg bg-violet-50 px-2 py-1.5 text-xs text-violet-900/80">
+              💡 {TEMPLATES.find((t) => t.id === tpl)?.piModel} <br />📏 {TEMPLATES.find((t) => t.id === tpl)?.rules.join(" · ")}
+            </p>
+          )}
+        </div>
         <div>
           <label className="label">Ý tưởng của bạn</label>
           <textarea

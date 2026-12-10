@@ -5,6 +5,7 @@ import { encrypt } from "./crypto";
 import { quickPolicyCheck } from "./policy";
 import { emitEvent } from "./plugins";
 import { normalizeDesign } from "./design";
+import { templateById } from "./templates";
 import { HttpError } from "./session";
 import { config } from "./config";
 import type { IdeaBrief, Network, Project } from "./types";
@@ -26,7 +27,7 @@ export function slugify(s: string) {
 // Subdomain dành riêng cho hệ thống — không cấp cho app (xem src/proxy.ts)
 export const RESERVED_SLUGS = new Set(["www", "api", "admin", "studio", "app", "mail", "static", "cdn", "a"]);
 
-export async function createProject(userId: string, input: { idea: string; domainPi?: string; language?: string; batchId?: string }) {
+export async function createProject(userId: string, input: { idea: string; domainPi?: string; language?: string; batchId?: string; templateId?: string }) {
   const idea = input.idea.trim();
   if (!idea && !input.domainPi) throw new HttpError(400, "Hãy nhập ý tưởng hoặc domain .pi");
   const domainPi = input.domainPi?.trim().toLowerCase() || undefined;
@@ -56,6 +57,7 @@ export async function createProject(userId: string, input: { idea: string; domai
       checklist: {},
       chat: [],
       batchId: input.batchId,
+      templateId: templateById(input.templateId)?.id,
       createdAt: now(),
       updatedAt: now(),
     };
@@ -442,5 +444,33 @@ export async function generateProjectListing(userId: string, projectId: string) 
     const l = (x.listing ??= {});
     for (const [k, v] of Object.entries(gen)) if (v !== undefined && v !== "") (l as Record<string, unknown>)[k] = v;
     l.updatedAt = now();
+  });
+}
+
+const URL_RE = /^https:\/\/[^\s<>"']{4,300}$/;
+export async function updateHackathon(userId: string, projectId: string, patch: Record<string, unknown>) {
+  await getProject(userId, projectId);
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
+  const url = (v: unknown) => {
+    const u = str(v, 300);
+    if (!u) return undefined;
+    if (!URL_RE.test(u)) throw new HttpError(400, "Link phải bắt đầu bằng https://");
+    return u;
+  };
+  return mutate(projectId, (x) => {
+    const h = (x.hackathon ??= {});
+    if ("teamName" in patch) h.teamName = str(patch.teamName, 60) || undefined;
+    if ("notes" in patch) h.notes = str(patch.notes, 2000) || undefined;
+    if ("pinetUrl" in patch) h.pinetUrl = url(patch.pinetUrl);
+    if ("videoUrl" in patch) h.videoUrl = url(patch.videoUrl);
+    for (const k of ["pinetDone", "submitted"] as const) if (k in patch) h[k] = Boolean(patch[k]);
+    if ("members" in patch && Array.isArray(patch.members)) {
+      h.members = patch.members.slice(0, 10).map((m) => {
+        const o = (m ?? {}) as Record<string, unknown>;
+        return { name: str(o.name, 60) ?? "", piUsername: str(o.piUsername, 40)?.replace(/^@/, "") || undefined, role: str(o.role, 40) || undefined, registered: Boolean(o.registered) };
+      }).filter((m) => m.name || m.piUsername);
+    }
+    if (h.videoUrl && x.listing) x.listing.demoVideoDone = true;
+    h.updatedAt = now();
   });
 }

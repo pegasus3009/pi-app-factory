@@ -116,6 +116,8 @@ export interface Project {
   language: string;
   /** Định hướng nội dung người dùng chọn/viết để tránh vi phạm chính sách. */
   direction?: string;
+  /** Mẫu app (thư viện theo ngành) người dùng chọn khi tạo. */
+  templateId?: string;
   /** AI đang sửa app theo chat (chạy nền). */
   chatBusy?: boolean;
   brief?: IdeaBrief;
@@ -128,6 +130,8 @@ export interface Project {
   integrations?: ProjectIntegrations;
   /** Hồ sơ niêm yết (listing / hackathon): tên & mô tả tiếng Anh, logo, ảnh xem trước, kịch bản demo. */
   listing?: ProjectListing;
+  /** Hồ sơ dự thi Pi Next. */
+  hackathon?: ProjectHackathon;
   checklist: Record<string, boolean>;
   chat: { role: "user" | "assistant"; text: string; at: string }[];
   batchId?: string;
@@ -228,4 +232,16 @@ export interface DB {
   batches: BatchJob[];
   aiUsage: AIUsageLog[];
   audit: AuditLog[];
+}
+
+export interface HackathonMember { name: string; piUsername?: string; role?: string; registered?: boolean }
+export interface ProjectHackathon {
+  teamName?: string;
+  members?: HackathonMember[];
+  pinetUrl?: string;
+  pinetDone?: boolean;
+  videoUrl?: string;
+  submitted?: boolean;
+  notes?: string;
+  updatedAt?: string;
 }

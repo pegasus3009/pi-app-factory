@@ -141,6 +141,7 @@ export default function Preflight({ projectId, onChange, onGoStep, onGoTab }: { 
     if (f === "generate_listing") post("generate", { action: "generate" });
     else if (f === "capture") capture();
     else if (f === "demo" || f === "listing") kit.current?.scrollIntoView({ behavior: "smooth" });
+    else if (f === "hackathon") window.location.assign(`/hackathon?project=${projectId}`);
     else if (f.startsWith("step:")) onGoStep?.(f.slice(5));
     else if (f.startsWith("tab:")) onGoTab?.(f.slice(4));
   };
@@ -185,7 +186,7 @@ export default function Preflight({ projectId, onChange, onGoStep, onGoTab }: { 
                 </div>
                 {!it.ok && it.fix && (
                   <button className="whitespace-nowrap rounded-lg bg-violet-700 px-2.5 py-1 text-xs text-white disabled:opacity-50" disabled={!!busy} onClick={() => fix(it.fix)}>
-                    {it.fix === "generate_listing" ? "✨ AI làm giúp" : it.fix === "capture" ? "📸 Chụp tự động" : "Làm ngay →"}
+                    {it.fix === "generate_listing" ? "✨ AI làm giúp" : it.fix === "capture" ? "📸 Chụp tự động" : it.fix === "hackathon" ? "🏆 Bộ dự thi" : "Làm ngay →"}
                   </button>
                 )}
               </li>

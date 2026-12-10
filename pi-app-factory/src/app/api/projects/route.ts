@@ -27,8 +27,8 @@ export const GET = handle(async () => {
 
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
-  const b = (await req.json().catch(() => ({}))) as { idea?: string; domainPi?: string; language?: string };
-  const p = await createProject(user.id, { idea: b.idea ?? "", domainPi: b.domainPi, language: b.language });
+  const b = (await req.json().catch(() => ({}))) as { idea?: string; domainPi?: string; language?: string; templateId?: string };
+  const p = await createProject(user.id, { idea: b.idea ?? "", domainPi: b.domainPi, language: b.language, templateId: b.templateId });
   startAIStep(user.id, p.id, "analyze").catch(() => undefined);
   return { id: p.id };
 });

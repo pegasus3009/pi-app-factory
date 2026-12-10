@@ -8,6 +8,9 @@ import PreviewPane from "@/components/PreviewPane";
 import PublishPanel from "@/components/PublishPanel";
 import DesignPicker from "@/components/DesignPicker";
 import { designSpec, suggestDesign, type DesignSelection } from "@/lib/design";
+import { templateById } from "@/lib/templates";
+import { StepGuides } from "@/components/VisualGuide";
+import { GUIDES, GUIDE_FOR_STEP } from "@/lib/visual-guides";
 import { useMe } from "@/components/useMe";
 import { useUiMode } from "@/components/useUiMode";
 import { PHASES, SIMPLE, setUiMode } from "@/lib/simple";
@@ -28,7 +31,7 @@ interface Blueprint {
   colors: Record<string, string>; estimatedCredits: number; styleNotes?: string; design?: DesignSelection;
 }
 interface Project {
-  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; chatBusy?: boolean; brief?: Brief;
+  id: string; name: string; slug: string; idea: string; domainPi?: string; direction?: string; templateId?: string; chatBusy?: boolean; brief?: Brief;
   integrations?: Record<string, { url?: string; repo?: string; version?: number; hosts?: string[]; at: string }>; blueprint?: Blueprint;
   versions: { version: number; changelog: string; createdAt: string; size: number }[]; currentVersion: number;
   steps: StepRun[]; deployments: Record<string, { hostSlug: string; version: number } | undefined>;
@@ -333,7 +336,10 @@ function StepPanel({ d, stepKey, run, act, busy, simple = false }: { d: Data; st
   const [direction, setDirection] = useState(p.direction ?? "");
   const [styleNotes, setStyleNotes] = useState(p.blueprint?.styleNotes ?? "");
   const [design, setDesign] = useState<DesignSelection>(
-    () => p.blueprint?.design ?? suggestDesign([p.idea, p.direction, p.brief?.appName, p.brief?.style, p.blueprint?.appType].filter(Boolean).join(" ")),
+    () =>
+      p.blueprint?.design ??
+      templateById(p.templateId)?.design ??
+      suggestDesign([p.idea, p.direction, p.brief?.appName, p.brief?.style, p.blueprint?.appType].filter(Boolean).join(" ")),
   );
   const rerun = (step: string, label = "Chạy lại") => (
     <button className="btn-ghost" disabled={busy || run.state === "running"} onClick={() => act("rerun", { step })}>
@@ -551,6 +557,7 @@ function StepPanel({ d, stepKey, run, act, busy, simple = false }: { d: Data; st
             </div>
             <code className="block break-all text-xs text-violet-900/60">{testUrl}</code>
           </div>
+          <StepGuides ids={GUIDE_FOR_STEP[stepKey] ?? []} guides={GUIDES} />
           {simple ? (
             <button className="rounded-lg border border-violet-200 px-3 py-1.5" disabled={busy} onClick={() => act(stepKey)}>🔄 Tôi đã thử xong — kiểm tra lại</button>
           ) : (
@@ -574,6 +581,7 @@ function StepPanel({ d, stepKey, run, act, busy, simple = false }: { d: Data; st
       const reg = stepKey === "testnet_register" || stepKey === "mainnet_register";
       return (
         <div className="space-y-3">
+          <StepGuides ids={GUIDE_FOR_STEP[stepKey] ?? []} guides={GUIDES} />
           <GuideCardView guide={g} busy={busy} onConfirm={(values) => act(stepKey, values)} />
           {reg && (
             <AgentKit
