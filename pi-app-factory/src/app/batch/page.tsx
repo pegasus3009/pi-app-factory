@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/client";
-import { refreshMe } from "@/components/useMe";
+import { refreshMe, useMe } from "@/components/useMe";
 
 interface Batch {
   id: string;
@@ -21,8 +21,11 @@ export default function BatchPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const { me } = useMe();
+  const admin = !!me?.isAdmin;
 
   useEffect(() => {
+    if (!admin) return;
     const load = () => api<{ batches: Batch[] }>("/api/batch").then((r) => setBatches(r.batches)).catch(() => undefined);
     load();
     const t = setInterval(() => {
@@ -30,7 +33,7 @@ export default function BatchPage() {
       refreshMe();
     }, 4000);
     return () => clearInterval(t);
-  }, []);
+  }, [admin]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,6 +52,13 @@ export default function BatchPage() {
   };
 
   const ICON: Record<string, string> = { queued: "⚪", running: "⏳", done: "✅", failed: "❌" };
+  if (!me) return <main className="mx-auto max-w-3xl p-6 text-sm text-violet-900/60">Đang tải…</main>;
+  if (!admin)
+    return (
+      <main className="mx-auto max-w-3xl p-6">
+        <div className="card text-sm">🔒 «Hàng loạt» chỉ dành cho quản trị. / Batch creation is admin-only. <Link className="underline" href="/dashboard">Về Dự án</Link></div>
+      </main>
+    );
   return (
     <div className="grid gap-6 lg:grid-cols-[420px_1fr]">
       <form onSubmit={submit} className="card h-fit space-y-4">

@@ -72,6 +72,11 @@ export async function getProject(userId: string, projectId: string) {
   return p;
 }
 
+/** Tự đẩy phiên bản mới lên GitHub nếu dự án đã liên kết (chạy nền, import động để tránh vòng phụ thuộc). */
+function syncGit(projectId: string) {
+  import("./gitsync").then((m) => m.autoPush(projectId)).catch(() => undefined);
+}
+
 async function mutate(projectId: string, fn: (p: Project) => void) {
   return write((db) => {
     const p = db.projects.find((x) => x.id === projectId);
@@ -195,6 +200,7 @@ async function runAIStepInner(projectId: string, key: "analyze" | "blueprint" | 
         if (qa.passed) setStep(x, "preview_review", "waiting_user");
       });
       emitEvent("app.built", { projectId, name: p.name, slug: p.slug, qaPassed: qa.passed }).catch(() => undefined);
+      syncGit(projectId);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -383,6 +389,7 @@ async function runChatEdit(p: Project, instruction: string) {
       x.chatBusy = false;
     });
     emitEvent("app.edited", { projectId: p.id, name: p.name, instruction: instruction.slice(0, 300), summary }).catch(() => undefined);
+    syncGit(p.id);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await mutate(p.id, (x) => {
@@ -395,7 +402,7 @@ async function runChatEdit(p: Project, instruction: string) {
 export async function setVersion(userId: string, projectId: string, version: number, publishTo?: Network) {
   const p = await getProject(userId, projectId);
   if (!p.versions.some((v) => v.version === version)) throw new HttpError(404, "Không có phiên bản này");
-  return mutate(projectId, (x) => {
+  const r = await mutate(projectId, (x) => {
     x.currentVersion = version;
     if (x.deployments.testnet) x.deployments.testnet = { ...x.deployments.testnet, version, deployedAt: now() };
     if (publishTo === "mainnet") {
@@ -403,6 +410,8 @@ export async function setVersion(userId: string, projectId: string, version: num
       x.deployments.mainnet = { ...x.deployments.mainnet, version, deployedAt: now() };
     }
   });
+  syncGit(projectId);
+  return r;
 }
 
 /** Ẩn bí mật trước khi trả về trình duyệt. */

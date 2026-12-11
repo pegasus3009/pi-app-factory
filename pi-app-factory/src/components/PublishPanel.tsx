@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
+import GitSync from "./GitSync";
 
 interface Integrations {
   github?: { url: string; repo: string; version: number; at: string };
@@ -10,7 +11,6 @@ interface Integrations {
 }
 
 const TARGETS = [
-  { id: "github", icon: "🐙", name: "GitHub", action: "Đẩy mã nguồn", hint: "Repo pi-app-<slug>, mỗi lần đẩy là một commit." },
   { id: "vercel", icon: "▲", name: "Vercel", action: "Triển khai", hint: "Trang tĩnh trên vercel.app; thanh toán Pi đi qua backend Factory." },
   { id: "netlify", icon: "◆", name: "Netlify", action: "Triển khai", hint: "Trang tĩnh trên netlify.app." },
   { id: "cloudflare", icon: "☁️", name: "Cloudflare DNS", action: "Tạo tên miền con", hint: "<slug>-test / <slug> trên domain của bạn, trỏ về VPS." },
@@ -60,6 +60,7 @@ export default function PublishPanel({ projectId, integrations, hasDeployment, o
   return (
     <div className="space-y-3">
       {!hasDeployment && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Hãy hoàn tất bước «Đăng ký & triển khai Testnet» trước — bản xuất bản ra ngoài dùng backend thanh toán và validation key của bản Testnet.</p>}
+      <GitSync projectId={projectId} configured={!!configured.github} onDone={onDone} />
       <div className="grid gap-3 sm:grid-cols-2">
         {TARGETS.map((t) => (
           <div key={t.id} className="space-y-2 rounded-xl border border-violet-100 p-3">

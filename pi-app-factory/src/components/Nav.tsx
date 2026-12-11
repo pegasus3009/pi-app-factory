@@ -10,7 +10,6 @@ const LINKS = [
   { href: "/hackathon", label: "🏆 Pi Next" },
 ];
 const MORE = [
-  { href: "/batch", label: "📦 Hàng loạt" },
   { href: "/guides", label: "📖 Hướng dẫn" },
   { href: "/skills", label: "🧩 Skill" },
   { href: "/settings", label: "⚙️ AI & Credit" },
@@ -41,12 +40,12 @@ export default function Nav() {
             ))}
             <details key={path} className="relative">
               <summary
-                className={`cursor-pointer list-none rounded-lg px-3 py-1.5 whitespace-nowrap [&::-webkit-details-marker]:hidden ${[...MORE, { href: "/plugins" }].some((l) => path.startsWith(l.href)) ? "bg-violet-100 text-violet-900" : "text-violet-900/70 hover:bg-violet-50"}`}
+                className={`cursor-pointer list-none rounded-lg px-3 py-1.5 whitespace-nowrap [&::-webkit-details-marker]:hidden ${[...MORE, { href: "/plugins" }, { href: "/batch" }].some((l) => path.startsWith(l.href)) ? "bg-violet-100 text-violet-900" : "text-violet-900/70 hover:bg-violet-50"}`}
               >
                 ☰ Thêm
               </summary>
               <div className="absolute right-0 z-20 mt-1 w-48 sm:left-0 sm:right-auto rounded-xl border border-violet-100 bg-white p-1 shadow-lg">
-                {[...MORE, ...(me.isAdmin ? [{ href: "/plugins", label: "🔌 Plugin kết nối" }] : [])].map((l) => (
+                {[...MORE, ...(me.isAdmin ? [{ href: "/batch", label: "📦 Hàng loạt" }, { href: "/plugins", label: "🔌 Plugin kết nối" }] : [])].map((l) => (
                   <Link
                     key={l.href}
                     href={l.href}
