@@ -299,6 +299,8 @@ export default function ProjectPage() {
             <Preflight
               projectId={id}
               onChange={load}
+              stamp={p.steps.map((s) => s.state).join(",")}
+              manualSteps={p.external ? p.steps.filter((s) => EXTERNAL_STEPS.includes(s.key) && (s.state === "todo" || s.state === "waiting_user")).map((s) => s.key) : []}
               onGoStep={(k) => {
                 setSel(k);
                 window.scrollTo({ top: 0, behavior: "smooth" });
