@@ -36,6 +36,7 @@ interface Project {
   versions: { version: number; changelog: string; createdAt: string; size: number }[]; currentVersion: number;
   steps: StepRun[]; deployments: Record<string, { hostSlug: string; version: number } | undefined>;
   chat: { role: string; text: string; at: string }[];
+  external?: { repo: string; branch: string; framework: string; score: number; auditAt: string; appUrl?: string };
 }
 interface Data {
   project: Project; pipeline: StepDef[]; guides: Record<string, Guide | null>; urls: { testnet: string; mainnet: string };
@@ -255,12 +256,12 @@ export default function ProjectPage() {
             {(
               [
                 ["preview", "Xem trước"],
-                ["chat", simple ? "Chỉnh sửa" : "Chỉnh sửa bằng chat"],
+                ...(p.external ? [] : ([["chat", simple ? "Chỉnh sửa" : "Chỉnh sửa bằng chat"]] as const)),
                 ["preflight", "✅ Kiểm tra phát hành"],
                 ...(simple ? [] : ([["brief", "Brief & Blueprint"]] as const)),
                 ["versions", `Phiên bản (${p.versions.length})`],
                 ["payments", "Giao dịch"],
-                ...(me?.isAdmin && !simple ? ([["publish", "🔌 Xuất bản"]] as const) : []),
+                ...(me?.isAdmin && !p.external ? ([["publish", "🔌 Xuất bản & Git"]] as const) : []),
               ] as const
             ).map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 ${tab === k ? "bg-violet-700 text-white" : "hover:bg-violet-50"}`}>
@@ -273,7 +274,8 @@ export default function ProjectPage() {
               </a>
             )}
           </div>
-          {tab === "preview" && (
+          {tab === "preview" && p.external && <ExternalPreview ext={p.external} />}
+          {tab === "preview" && !p.external && (
             <div className="space-y-2">
               <PreviewPane
                 projectId={id}
@@ -348,6 +350,10 @@ function StepPanel({ d, stepKey, run, act, busy, simple = false }: { d: Data; st
   );
   if (run.state === "locked") return <p className="text-violet-900/60">Hoàn tất các bước trước để mở khóa bước này.</p>;
 
+  if (p.external && EXTERNAL_STEPS.includes(stepKey)) {
+    if (run.state === "done") return <p className="text-sm">✅ Đã đánh dấu hoàn tất.</p>;
+    return <ExternalStep stepKey={stepKey} ext={p.external} busy={busy} onDone={(appUrl) => act(stepKey, { manual: true, appUrl })} />;
+  }
   switch (stepKey) {
     case "analyze": {
       if (run.state === "running") return null;
@@ -720,5 +726,48 @@ function Restyle({ appName, initial, busy, onApply }: { appName: string; initial
         </div>
       )}
     </details>
+  );
+}
+
+const EXTERNAL_STEPS = ["testnet_register", "testnet_verify", "testnet_payment", "mainnet_checklist", "mainnet_register", "mainnet_smoke"];
+const EXTERNAL_TODO: Record<string, string[]> = {
+  testnet_register: [
+    "Trên Developer Portal (develop.pi trong Pi Browser) tạo app mạng Testnet.",
+    "App URL = địa chỉ app đang chạy (vd bản publish của Lovable).",
+    "Chép API key vào secret của backend app (Supabase → Edge Functions → Secrets: PI_API_KEY). Không dán key vào Factory hay chat.",
+  ],
+  testnet_verify: ["Đặt validation key Portal cấp vào public/validation-key.txt của repo, publish lại app.", "Bấm Verify trên Portal."],
+  testnet_payment: ["Mở app trong Pi Browser, thanh toán thử bằng Test-π.", "Kiểm tra giao dịch hoàn tất (approve → complete) trong app."],
+  mainnet_checklist: ["Đủ Privacy Policy & Terms, nội dung tuân thủ Pi Developer Terms.", "Đã có KYC và ví Mainnet."],
+  mainnet_register: ["Tạo app MỚI mạng Mainnet trên Portal, URL mới, API key mới (đặt vào secret Mainnet).", "Đổi biến sandbox của app sang false, validation key Mainnet mới."],
+  mainnet_smoke: ["Thanh toán thật một khoản nhỏ trong app Mainnet và kiểm tra hoàn tất."],
+};
+
+function ExternalStep({ stepKey, ext, busy, onDone }: { stepKey: string; ext: NonNullable<Project["external"]>; busy: boolean; onDone: (appUrl?: string) => void }) {
+  const [url, setUrl] = useState(ext.appUrl ?? "");
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="rounded-lg bg-violet-50 px-3 py-2">📥 App nhập từ GitHub <b>{ext.repo}</b> chạy trên hosting riêng — bạn tự làm bước này rồi đánh dấu xong.</p>
+      <ol className="list-decimal space-y-1 pl-5">{(EXTERNAL_TODO[stepKey] ?? []).map((t) => <li key={t}>{t}</li>)}</ol>
+      <StepGuides ids={GUIDE_FOR_STEP[stepKey] ?? []} guides={GUIDES} />
+      {stepKey === "testnet_register" && <input className="input" placeholder="App URL Testnet (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} />}
+      <button className="btn" disabled={busy} onClick={() => onDone(url.trim() || undefined)}>✅ Tôi đã làm xong bước này</button>
+    </div>
+  );
+}
+
+function ExternalPreview({ ext }: { ext: NonNullable<Project["external"]> }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="rounded-xl border border-violet-100 p-3">
+        <p>📥 <b>App có sẵn</b> từ <a className="text-violet-700 underline" href={`https://github.com/${ext.repo}`} target="_blank" rel="noreferrer">{ext.repo}</a> @{ext.branch} · {ext.framework}</p>
+        <p className="text-xs text-violet-900/60">Điểm tích hợp Pi: {ext.score}% · kiểm tra lúc {new Date(ext.auditAt).toLocaleString("vi-VN")}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {ext.appUrl && <a className="btn" href={ext.appUrl} target="_blank" rel="noreferrer">📱 Mở app</a>}
+        <a className="btn-ghost" href={`/import?repo=${encodeURIComponent(`https://github.com/${ext.repo}`)}`}>🔍 Kiểm tra lại mã</a>
+      </div>
+      <p className="text-xs text-violet-900/60">Sửa app ở nơi gốc (Lovable / GitHub). Factory theo dõi các bước Portal, hồ sơ niêm yết và bộ dự thi Pi Next.</p>
+    </div>
   );
 }

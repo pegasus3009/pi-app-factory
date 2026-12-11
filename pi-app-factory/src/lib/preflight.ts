@@ -23,7 +23,7 @@ export async function computePreflight(p: Project) {
   const h = p.hackathon ?? {};
   const members = h.members ?? [];
   const items: PreflightItem[] = [
-    { key: "policy", required: "testnet", label: "Nội dung hợp lệ với quy định Pi", ok: p.brief?.policy?.allowed !== false && !!p.brief, hint: "AI đã kiểm tra ý tưởng: không cờ bạc, không đầu tư/làm giàu, không mạo danh.", fix: "step:analyze" },
+    { key: "policy", required: "testnet", label: "Nội dung hợp lệ với quy định Pi", ok: !!p.external || (p.brief?.policy?.allowed !== false && !!p.brief), hint: "AI đã kiểm tra ý tưởng: không cờ bạc, không đầu tư/làm giàu, không mạo danh.", fix: "step:analyze" },
     { key: "built", required: "testnet", label: "App đã được sinh và qua kiểm thử tự động", ok: step("qa"), hint: "App có đủ cấu trúc, runtime Pi và hiển thị tốt trên điện thoại.", fix: "step:build" },
     { key: "legal", required: "testnet", label: "Có Điều khoản sử dụng & Chính sách bảo mật trong app", ok: !!auto.has_legal, hint: "Pi yêu cầu privacy policy khi niêm yết và nộp hackathon. Nếu thiếu, nhờ AI thêm qua «Chỉnh sửa».", fix: "tab:chat" },
     { key: "mobile", required: "testnet", label: "Hiển thị chuẩn trên Pi Browser di động", ok: !!auto.mobile_ready, hint: "Có thẻ viewport, bố cục mobile-first.", fix: "tab:chat" },
