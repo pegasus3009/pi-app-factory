@@ -46,6 +46,7 @@ export const PLUGINS: {
       { key: "GITHUB_TOKEN", required: true, note: "Fine-grained token: quyền Contents + Administration (Read & write) cho các repo pi-app-*; thêm quyền Contents: Read cho các repo muốn «Nhập app» (vd pegasus-ai-studio)" },
       { key: "GITHUB_OWNER", required: false, note: "Tài khoản hoặc tổ chức chứa repo (mặc định: chủ token)" },
       { key: "GITHUB_PRIVATE", required: false, note: "true/false — repo riêng tư (mặc định true)" },
+      { key: "GITHUB_WEBHOOK_SECRET", required: false, note: "Chuỗi bí mật ngẫu nhiên — bật đồng bộ 2 chiều tự động (GitHub push → Factory kéo về). Token cần thêm quyền Webhooks: Read & write" },
     ],
     docs: "https://github.com/settings/personal-access-tokens",
   },
@@ -152,7 +153,7 @@ export async function pluginStatus() {
 }
 
 /* ---------------- HTTP helper ---------------- */
-async function http<T = unknown>(url: string, init: RequestInit & { label: string }): Promise<T> {
+export async function http<T = unknown>(url: string, init: RequestInit & { label: string }): Promise<T> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
   const text = await res.text();
   let body: unknown = text;
@@ -171,7 +172,7 @@ async function http<T = unknown>(url: string, init: RequestInit & { label: strin
   return body as T;
 }
 
-async function logEvent(e: Omit<PluginEvent, "at">) {
+export async function logEvent(e: Omit<PluginEvent, "at">) {
   await write((db) => {
     db.pluginSettings ??= {};
     db.pluginSettings.log ??= [];
@@ -281,7 +282,7 @@ async function testInner(id: PluginId): Promise<string> {
 }
 
 /* ---------------- Gói file app để xuất bản ra ngoài ---------------- */
-function bundle(p: Project, network: Network = "testnet") {
+export function bundle(p: Project, network: Network = "testnet") {
   const d = p.deployments[network];
   if (!d) throw new HttpError(400, `Hãy triển khai ${network === "testnet" ? "Testnet" : "Mainnet"} trong Factory trước (cần backend thanh toán và validation key).`);
   const version = p.versions.find((v) => v.version === d.version) ?? p.versions.find((v) => v.version === p.currentVersion);
@@ -307,7 +308,7 @@ ${p.brief?.tagline ?? p.idea}
   return { files, version: version.version, changelog: version.changelog, hostSlug: d.hostSlug };
 }
 
-async function saveIntegration<K extends keyof ProjectIntegrations>(projectId: string, key: K, value: ProjectIntegrations[K]) {
+export async function saveIntegration<K extends keyof ProjectIntegrations>(projectId: string, key: K, value: ProjectIntegrations[K]) {
   await write((db) => {
     const x = db.projects.find((q) => q.id === projectId);
     if (!x) return;
@@ -318,53 +319,12 @@ async function saveIntegration<K extends keyof ProjectIntegrations>(projectId: s
 }
 
 /* ---------------- GitHub ---------------- */
-const ghHeaders = () => ({
+export const ghHeaders = () => ({
   Authorization: `Bearer ${env("GITHUB_TOKEN")}`,
   Accept: "application/vnd.github+json",
   "X-GitHub-Api-Version": "2022-11-28",
   "User-Agent": "pi-app-factory",
 });
-
-async function githubPush(p: Project) {
-  const b = bundle(p);
-  const me = await http<{ login: string }>("https://api.github.com/user", { headers: ghHeaders(), label: "GitHub" });
-  const owner = env("GITHUB_OWNER") || me.login;
-  const repo = `pi-app-${p.slug}`.slice(0, 90);
-  const repoUrl = `https://api.github.com/repos/${owner}/${repo}`;
-  const exists = await fetch(repoUrl, { headers: ghHeaders() }).then((r) => r.ok);
-  if (!exists) {
-    const createUrl = owner.toLowerCase() === me.login.toLowerCase() ? "https://api.github.com/user/repos" : `https://api.github.com/orgs/${owner}/repos`;
-    await http(createUrl, {
-      method: "POST",
-      headers: ghHeaders(),
-      label: "GitHub tạo repo",
-      body: JSON.stringify({
-        name: repo,
-        description: `${p.name} — Pi App (Pi App Factory)`.slice(0, 300),
-        private: env("GITHUB_PRIVATE") !== "false",
-        auto_init: true,
-      }),
-    });
-  }
-  let commit = "";
-  for (const [path, content] of Object.entries(b.files)) {
-    const cur = await fetch(`${repoUrl}/contents/${path}`, { headers: ghHeaders() }).then((r) => (r.ok ? (r.json() as Promise<{ sha: string }>) : null));
-    const r = await http<{ commit: { sha: string } }>(`${repoUrl}/contents/${path}`, {
-      method: "PUT",
-      headers: ghHeaders(),
-      label: `GitHub ghi ${path}`,
-      body: JSON.stringify({
-        message: `v${b.version}: ${b.changelog || "cập nhật"} (${path})`.slice(0, 200),
-        content: Buffer.from(content, "utf8").toString("base64"),
-        ...(cur?.sha ? { sha: cur.sha } : {}),
-      }),
-    });
-    commit = r.commit.sha;
-  }
-  const url = `https://github.com/${owner}/${repo}`;
-  await saveIntegration(p.id, "github", { url, repo: `${owner}/${repo}`, version: b.version, commit, at: now() });
-  return { url, message: `Đã đẩy v${b.version} lên ${owner}/${repo}` };
-}
 
 /* ---------------- Vercel ---------------- */
 const vcHeaders = () => ({ Authorization: `Bearer ${env("VERCEL_TOKEN")}`, "Content-Type": "application/json" });
@@ -474,7 +434,7 @@ export async function runProjectPlugin(p: Project, id: PluginId) {
   if (!isConfigured(id)) throw new HttpError(400, "Plugin chưa được cấu hình (thiếu biến môi trường).");
   try {
     const out =
-      id === "github" ? await githubPush(p) : id === "vercel" ? await vercelDeploy(p) : id === "netlify" ? await netlifyDeploy(p) : id === "cloudflare" ? await cloudflareDns(p) : null;
+      id === "github" ? await (await import("./gitsync")).gitPush(p, { force: true }) : id === "vercel" ? await vercelDeploy(p) : id === "netlify" ? await netlifyDeploy(p) : id === "cloudflare" ? await cloudflareDns(p) : null;
     if (!out) throw new HttpError(400, "Plugin này không có hành động theo dự án.");
     await logEvent({ plugin: id, action: "publish", ok: true, detail: out.message, projectId: p.id });
     emitEvent("app.published", { projectId: p.id, name: p.name, plugin: id, url: out.url }).catch(() => undefined);

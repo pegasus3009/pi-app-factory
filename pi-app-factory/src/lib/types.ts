@@ -216,7 +216,24 @@ export interface ProjectListing {
 
 /** Kết quả xuất bản ra dịch vụ ngoài của một dự án. */
 export interface ProjectIntegrations {
-  github?: { url: string; repo: string; version: number; commit: string; at: string };
+  github?: {
+    url: string;
+    repo: string;
+    version: number;
+    commit: string;
+    at: string;
+    /** Nhánh đồng bộ (mặc định main). */
+    branch?: string;
+    /** git blob sha của src/index.html ở lần đồng bộ gần nhất. */
+    sourceSha?: string;
+    /** Tự đẩy mỗi phiên bản mới (mặc định bật). */
+    autoPush?: boolean;
+    /** Đã tạo webhook GitHub → Factory để tự kéo về. */
+    hook?: boolean;
+    /** Mô tả xung đột nếu cả hai bên cùng thay đổi. */
+    conflict?: string;
+    lastPullAt?: string;
+  };
   vercel?: { url: string; deploymentId: string; version: number; at: string };
   netlify?: { url: string; siteId: string; deploymentId: string; version: number; at: string };
   cloudflare?: { hosts: string[]; at: string };
