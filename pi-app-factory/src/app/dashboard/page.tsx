@@ -15,6 +15,8 @@ interface Row {
   progress: number;
   current: { key: string; state: string; title: string } | null;
   deployments: Record<string, { hostSlug: string } | undefined>;
+  failed?: boolean;
+  external?: boolean;
   updatedAt: string;
 }
 
@@ -38,12 +40,25 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  const [delMsg, setDelMsg] = useState("");
+  const load = () => api<{ projects: Row[] }>("/api/projects").then((r) => setRows(r.projects)).catch(() => undefined);
   useEffect(() => {
-    const load = () => api<{ projects: Row[] }>("/api/projects").then((r) => setRows(r.projects)).catch(() => undefined);
     load();
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
   }, []);
+  const failedCount = rows.filter((r) => r.failed).length;
+  const removeOne = async (r: Row) => {
+    const live = r.deployments.testnet ? " App Testnet đang chạy cũng sẽ ngừng." : "";
+    if (!confirm(`Xoá dự án «${r.name}»? Không khôi phục được.${live} / Delete this project?`)) return;
+    try { await api(`/api/projects/${r.id}`, undefined, "DELETE"); setDelMsg(`Đã xoá «${r.name}».`); load(); }
+    catch (e) { setDelMsg((e as Error).message); }
+  };
+  const removeFailed = async () => {
+    if (!confirm(`Xoá ${failedCount} dự án lỗi (chưa triển khai)? Không khôi phục được. / Delete all failed projects?`)) return;
+    try { const r = await api<{ deleted: number }>("/api/projects?failed=1", undefined, "DELETE"); setDelMsg(`Đã xoá ${r.deleted} dự án lỗi.`); load(); }
+    catch (e) { setDelMsg((e as Error).message); }
+  };
 
   if (me && !me.user) {
     return (
@@ -134,13 +149,21 @@ export default function Dashboard() {
       </form>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold">Dự án của bạn ({rows.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">Dự án của bạn ({rows.length})</h2>
+          {failedCount > 0 && (
+            <button className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm text-red-800 hover:bg-red-100" onClick={removeFailed}>
+              🗑 Xoá {failedCount} dự án lỗi
+            </button>
+          )}
+        </div>
+        {delMsg && <p className="text-sm text-violet-700">{delMsg}</p>}
         {rows.length === 0 && <div className="card text-violet-900/60">Chưa có dự án nào. Hãy bắt đầu với một ý tưởng!</div>}
         {rows.map((p) => (
           <Link key={p.id} href={`/projects/${p.id}`} className="card block transition hover:border-violet-300">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-semibold">{p.name}</div>
+                <div className="font-semibold">{p.external && <span title="Nhập từ GitHub">📥 </span>}{p.name}</div>
                 <div className="text-xs text-violet-900/50">
                   {p.domainPi ?? p.slug} · {p.deployments.mainnet ? "🟢 Mainnet" : p.deployments.testnet ? "🟡 Testnet" : "⚪ Chưa triển khai"}
                 </div>
@@ -159,8 +182,20 @@ export default function Dashboard() {
                 </span>
               )}
             </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-violet-100">
-              <div className="h-full bg-violet-600" style={{ width: `${p.progress}%` }} />
+            <div className="mt-3 flex items-center gap-3">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-violet-100">
+                <div className="h-full bg-violet-600" style={{ width: `${p.progress}%` }} />
+              </div>
+              {!p.deployments.mainnet && (
+                <button
+                  title="Xoá dự án / Delete"
+                  aria-label="Xoá dự án"
+                  className={`rounded-lg px-2 py-0.5 text-sm ${p.failed ? "text-red-700 hover:bg-red-50" : "text-violet-900/30 hover:bg-violet-50 hover:text-red-700"}`}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); removeOne(p); }}
+                >
+                  🗑
+                </button>
+              )}
             </div>
           </Link>
         ))}

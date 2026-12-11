@@ -132,6 +132,8 @@ export interface Project {
   listing?: ProjectListing;
   /** Hồ sơ dự thi Pi Next. */
   hackathon?: ProjectHackathon;
+  /** App có sẵn nhập từ GitHub (chạy trên hosting riêng, backend thanh toán riêng). */
+  external?: ExternalSource;
   checklist: Record<string, boolean>;
   chat: { role: "user" | "assistant"; text: string; at: string }[];
   batchId?: string;
@@ -261,4 +263,13 @@ export interface ProjectHackathon {
   submitted?: boolean;
   notes?: string;
   updatedAt?: string;
+}
+
+export interface ExternalSource {
+  repo: string;
+  branch: string;
+  framework: string;
+  score: number;
+  auditAt: string;
+  appUrl?: string;
 }

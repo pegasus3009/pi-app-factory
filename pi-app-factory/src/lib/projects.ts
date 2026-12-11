@@ -234,6 +234,16 @@ export async function userAction(userId: string, projectId: string, key: string,
   }
   assertStep(p, key);
 
+  if (p.external && EXTERNAL_MANUAL_STEPS.includes(key)) {
+    if (payload.manual !== true) throw new HttpError(400, "App nhập từ GitHub: bấm «Tôi đã làm xong» sau khi tự làm bước này.");
+    const appUrl = typeof payload.appUrl === "string" && /^https:\/\/\S{4,300}$/.test(payload.appUrl.trim()) ? payload.appUrl.trim() : undefined;
+    await mutate(projectId, (x) => {
+      if (appUrl && x.external) x.external.appUrl = appUrl;
+      setStep(x, key, "done", { evidence: { manual: true, external: true } });
+    });
+    return getProject(userId, projectId);
+  }
+
   switch (key) {
     case "brief_review": {
       const brief = { ...p.brief, ...(payload.brief as Partial<IdeaBrief> | undefined) } as IdeaBrief;
@@ -340,6 +350,11 @@ export async function userAction(userId: string, projectId: string, key: string,
 }
 
 export async function autoChecklist(p: Project) {
+  if (p.external) {
+    // App nhập từ GitHub: các mục kỹ thuật đã đạt khi audit 100%; thanh toán thử do chủ app xác nhận
+    const paid = p.steps.find((s) => s.key === "testnet_payment")?.state === "done";
+    return { testnet_payment_ok: paid, has_legal: true, uses_runtime: true, mobile_ready: true } as Record<string, boolean>;
+  }
   const v = p.versions.find((x) => x.version === p.currentVersion);
   const qa = qaCheck(v?.html ?? "");
   const get = (k: string) => qa.checks.find((c) => c.key === k)?.ok ?? false;
@@ -447,7 +462,7 @@ export async function updateListing(userId: string, projectId: string, patch: Re
 
 export async function generateProjectListing(userId: string, projectId: string) {
   const p = await getProject(userId, projectId);
-  if (!p.brief) throw new HttpError(400, "Hãy hoàn tất bước phân tích ý tưởng trước.");
+  if (!p.brief && !p.external) throw new HttpError(400, "Hãy hoàn tất bước phân tích ý tưởng trước.");
   const gen = await generateListing(p);
   return mutate(projectId, (x) => {
     const l = (x.listing ??= {});
@@ -481,5 +496,55 @@ export async function updateHackathon(userId: string, projectId: string, patch: 
     }
     if (h.videoUrl && x.listing) x.listing.demoVideoDone = true;
     h.updatedAt = now();
+  });
+}
+
+/* ---------------- Xoá dự án ---------------- */
+function assertDeletable(p: Project) {
+  if (p.deployments.mainnet) throw new HttpError(409, `«${p.name}» đang chạy Mainnet — không xoá được từ đây để tránh mất app thật.`);
+  if (jobs.has(p.id)) throw new HttpError(409, `«${p.name}» đang có AI chạy — chờ xong rồi xoá.`);
+}
+
+export async function deleteProject(userId: string, projectId: string) {
+  const p = await getProject(userId, projectId);
+  assertDeletable(p);
+  await write((db) => {
+    db.projects = db.projects.filter((x) => x.id !== projectId);
+  });
+  live.delete(projectId);
+  await audit(userId, "delete_project", projectId);
+  return { deleted: 1 };
+}
+
+/** Dự án lỗi: bước hiện tại «failed» và chưa triển khai. */
+export function isFailedProject(p: Project) {
+  const cur = p.steps.find((s) => s.state !== "done");
+  return !!cur && cur.state === "failed" && !p.deployments.testnet && !p.deployments.mainnet && !jobs.has(p.id);
+}
+
+export async function deleteFailedProjects(userId: string) {
+  const ids = await read((db) => db.projects.filter((p) => p.userId === userId && isFailedProject(p)).map((p) => p.id));
+  if (!ids.length) return { deleted: 0 };
+  await write((db) => {
+    db.projects = db.projects.filter((x) => !ids.includes(x.id));
+  });
+  for (const id of ids) live.delete(id);
+  await audit(userId, "delete_failed_projects", ids.join(","));
+  return { deleted: ids.length };
+}
+
+/* ---------------- Nhập app có sẵn từ GitHub ---------------- */
+export const EXTERNAL_MANUAL_STEPS = ["testnet_register", "testnet_verify", "testnet_payment", "mainnet_checklist", "mainnet_register", "mainnet_smoke"];
+const IMPORTED_DONE = ["analyze", "brief_review", "blueprint", "blueprint_review", "build", "qa", "preview_review"];
+
+export async function createImportedProject(userId: string, src: { repo: string; branch: string; framework: string; score: number; name: string; description?: string; appUrl?: string; domainPi?: string }) {
+  const dup = await read((db) => db.projects.find((p) => p.userId === userId && p.external?.repo.toLowerCase() === src.repo.toLowerCase()));
+  if (dup) throw new HttpError(409, `Repo này đã có trong danh sách dự án («${dup.name}»).`);
+  const p = await createProject(userId, { idea: src.description || `App ${src.name} (nhập từ GitHub ${src.repo})`, domainPi: src.domainPi });
+  return mutate(p.id, (x) => {
+    x.name = src.name.slice(0, 60);
+    x.external = { repo: src.repo, branch: src.branch, framework: src.framework, score: src.score, auditAt: now(), appUrl: src.appUrl };
+    for (const k of IMPORTED_DONE) setStep(x, k, "done", { evidence: { imported: src.repo } });
+    x.chat.push({ role: "assistant", text: `Đã nhập app từ GitHub ${src.repo} (${src.framework}, điểm tích hợp Pi ${src.score}%). App chạy trên hosting riêng; các bước Portal đánh dấu thủ công.`, at: now() });
   });
 }

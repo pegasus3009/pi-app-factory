@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { useMe } from "@/components/useMe";
 import type { AuditResult } from "@/lib/audit";
@@ -13,6 +14,23 @@ export default function ImportPage() {
   const [err, setErr] = useState("");
   const [r, setR] = useState<AuditResult | null>(null);
   const [copied, setCopied] = useState(false);
+  const router = useRouter();
+  const [domainPi, setDomainPi] = useState("");
+  const [appUrl, setAppUrl] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addErr, setAddErr] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("repo");
+    if (q) queueMicrotask(() => setRepo(q));
+  }, []);
+  async function addProject() {
+    if (!r) return;
+    setAdding(true); setAddErr("");
+    try {
+      const out = await api<{ id: string }>("/api/import/project", { repo: `https://github.com/${r.repo}/tree/${r.branch}`, domainPi: domainPi || undefined, appUrl: appUrl || undefined });
+      router.push(`/projects/${out.id}`);
+    } catch (x) { setAddErr((x as Error).message); setAdding(false); }
+  }
 
   async function run(e: React.FormEvent) {
     e.preventDefault();
@@ -75,7 +93,16 @@ export default function ImportPage() {
               <p className="text-xs text-violet-900/60">Sửa xong, bấm Kiểm tra lại để xem điểm mới. Sau đó đăng ký app trên Developer Portal như dự án bình thường.</p>
             </div>
           ) : (
-            <div className="card bg-green-50 text-sm text-green-900">🎉 Không còn mục cần sửa. App sẵn sàng đăng ký Testnet.</div>
+            <div className="card space-y-3 border-green-200 bg-green-50 text-sm text-green-900">
+              <p>🎉 Đạt 100% — không còn mục cần sửa. Nhập app vào danh sách dự án để theo dõi các bước Testnet → Mainnet, hồ sơ niêm yết và bộ dự thi Pi Next.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input className="input" placeholder="Domain .pi (tuỳ chọn), vd photo.pi" value={domainPi} onChange={(e) => setDomainPi(e.target.value)} />
+                <input className="input" placeholder="App URL đang chạy (tuỳ chọn), https://…" value={appUrl} onChange={(e) => setAppUrl(e.target.value)} />
+              </div>
+              <button className="btn" disabled={adding} onClick={addProject}>{adding ? "Đang nhập…" : "➕ Nhập vào danh sách dự án"}</button>
+              {addErr && <p className="text-red-700">{addErr}</p>}
+              <p className="text-xs text-green-900/70">App vẫn chạy trên hosting và backend của riêng nó (vd Lovable + Supabase); Factory không lưu API key của app này.</p>
+            </div>
           )}
         </>
       )}

@@ -1,5 +1,5 @@
 import { handle, requireUser } from "@/lib/session";
-import { getProject, publicProject, autoChecklist, reconcileProject } from "@/lib/projects";
+import { getProject, publicProject, autoChecklist, reconcileProject, deleteProject } from "@/lib/projects";
 import { listPayments } from "@/lib/payments";
 import { PIPELINE, MAINNET_CHECKLIST } from "@/lib/pipeline";
 import { getGuide, fillTemplate } from "@/lib/skills";
@@ -33,4 +33,10 @@ export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/projects
     checklist: { items: MAINNET_CHECKLIST, auto: await autoChecklist(p), saved: p.checklist },
     payments: await listPayments(p.id),
   };
+});
+
+export const DELETE = handle(async (_req: Request, ctx: RouteContext<"/api/projects/[id]">) => {
+  const user = await requireUser();
+  const { id } = await ctx.params;
+  return deleteProject(user.id, id);
 });

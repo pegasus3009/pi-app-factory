@@ -34,7 +34,8 @@ export interface GenerateOutput {
 const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2", "claude-sonnet-5-5"]);
 
 async function callAnthropic(apiKey: string | undefined, model: string, i: GenerateInput) {
-  const client = new Anthropic(apiKey ? { apiKey } : {});
+  if (!apiKey) throw new HttpError(503, "Thiếu khoá Anthropic (ANTHROPIC_API_KEY). / Missing Anthropic API key.");
+  const client = new Anthropic({ apiKey });
   const useFallback = FALLBACK_MODELS.has(model);
   // Streaming để tránh timeout với đầu ra dài (sinh cả file HTML)
   const stream = client.beta.messages.stream({
@@ -124,7 +125,8 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
     r = { text: mockGenerate(i.stage, i.prompt), tokensIn: 0, tokensOut: 0, model: "mock" };
     cost = 1;
   } else if (cfg.mode === "byok" && cfg.encryptedKey && cfg.provider) {
-    const key = decrypt(cfg.encryptedKey);
+    const key = decrypt(cfg.encryptedKey).trim();
+    if (!key) throw new HttpError(400, "Khoá AI riêng (BYOK) đang trống. Vào «AI & Credit» nhập lại khoá, hoặc chuyển về AI hệ thống. / Your BYOK key is empty.");
     provider = `byok:${cfg.provider}`;
     if (config.byokFeeCredits > 0) await requireBalance(i.userId, config.byokFeeCredits);
     if (cfg.provider === "anthropic") r = await callAnthropic(key, cfg.model || config.systemModel, i);
@@ -133,7 +135,8 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
     cost = config.byokFeeCredits;
   } else {
     provider = "system";
-    if (!process.env.ANTHROPIC_API_KEY) {
+    const sysKey = (process.env.ANTHROPIC_API_KEY ?? "").trim();
+    if (!sysKey) {
       throw new HttpError(
         503,
         "AI hệ thống chưa được bật (máy chủ chưa có ANTHROPIC_API_KEY). Vào «AI & Credit» → chọn AI riêng (BYOK) với khóa của bạn, hoặc nhờ quản trị thêm khóa. Không bị trừ credit. / System AI is not configured yet; use BYOK in «AI & Credit».",
@@ -143,13 +146,15 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
     // Quản trị có thể định tuyến từng bước sang model/nhà cung cấp khác (trang Plugin)
     const route = await getAIRoute(i.stage);
     if (route?.provider === "openai") {
+      if (!process.env.OPENAI_API_KEY?.trim()) throw new HttpError(503, `Bước «${i.stage}» được định tuyến sang OpenAI nhưng máy chủ chưa có OPENAI_API_KEY. Quản trị sửa ở 🔌 Plugin → Định tuyến AI.`);
       r = await callOpenAICompatible(process.env.OPENAI_API_KEY!, openaiBase(), route.model, i);
       provider = "system:openai";
     } else if (route?.provider === "gemini") {
+      if (!process.env.GEMINI_API_KEY?.trim()) throw new HttpError(503, `Bước «${i.stage}» được định tuyến sang Gemini nhưng máy chủ chưa có GEMINI_API_KEY. Quản trị sửa ở 🔌 Plugin → Định tuyến AI.`);
       r = await callGemini(process.env.GEMINI_API_KEY!, route.model, i);
       provider = "system:gemini";
     } else {
-      r = await callAnthropic(undefined, route?.model || config.systemModel, i);
+      r = await callAnthropic(sysKey, route?.model || config.systemModel, i);
     }
     cost = route ? creditsFor(r.tokensIn, r.tokensOut, route.priceIn, route.priceOut) : systemCostCredits(r.tokensIn, r.tokensOut);
   }
