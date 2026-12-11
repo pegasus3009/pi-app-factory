@@ -51,7 +51,23 @@ async function compress(file: File): Promise<string> {
 }
 
 /** Kiểm tra trước khi phát hành + bộ hồ sơ niêm yết (logo, mô tả EN, ảnh, kịch bản demo). */
-export default function Preflight({ projectId, onChange, onGoStep, onGoTab }: { projectId: string; onChange?: () => void; onGoStep?: (k: string) => void; onGoTab?: (t: string) => void }) {
+export default function Preflight({
+  projectId,
+  onChange,
+  onGoStep,
+  onGoTab,
+  stamp,
+  manualSteps = [],
+}: {
+  projectId: string;
+  onChange?: () => void;
+  onGoStep?: (k: string) => void;
+  onGoTab?: (t: string) => void;
+  /** Đổi khi trạng thái dự án đổi → tải lại danh sách. */
+  stamp?: string;
+  /** Bước Portal người dùng tự đánh dấu được ngay (app nhập từ GitHub). */
+  manualSteps?: string[];
+}) {
   const [v, setV] = useState<View | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -70,7 +86,21 @@ export default function Preflight({ projectId, onChange, onGoStep, onGoTab }: { 
   );
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, stamp]);
+
+  const tick = async (step: string) => {
+    setBusy("tick:" + step);
+    setErr("");
+    try {
+      await api(`/api/projects/${projectId}/action`, { key: step, payload: { manual: true } });
+      await load();
+      onChange?.();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
 
   const post = async (label: string, body: Record<string, unknown>) => {
     setBusy(label);
@@ -179,7 +209,19 @@ export default function Preflight({ projectId, onChange, onGoStep, onGoTab }: { 
           <ul className="space-y-1.5">
             {g.items.map((it) => (
               <li key={it.key} className="flex items-start gap-2 rounded-lg border border-violet-100 px-3 py-2 text-sm">
-                <span>{it.ok ? "✅" : "⬜"}</span>
+                {!it.ok && it.fix?.startsWith("step:") && manualSteps.includes(it.fix.slice(5)) ? (
+                  <button
+                    title="Đánh dấu đã làm xong / Mark as done"
+                    aria-label={`Đánh dấu đã xong: ${it.label}`}
+                    disabled={!!busy}
+                    onClick={() => tick(it.fix!.slice(5))}
+                    className="grid h-5 w-5 shrink-0 place-items-center rounded border-2 border-violet-500 bg-white text-xs hover:bg-violet-100 disabled:opacity-50"
+                  >
+                    {busy === "tick:" + it.fix.slice(5) ? "…" : ""}
+                  </button>
+                ) : (
+                  <span>{it.ok ? "✅" : "⬜"}</span>
+                )}
                 <div className="min-w-0 flex-1">
                   <b className={it.ok ? "font-normal" : ""}>{it.label}</b>
                   {!it.ok && <p className="text-xs text-violet-900/60">{it.hint}</p>}
