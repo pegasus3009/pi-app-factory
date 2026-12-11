@@ -98,7 +98,23 @@ function score(p: string) {
 }
 
 /** Chấm các tiêu chí tích hợp Pi trên nội dung repo (thuần, dễ test). */
-export function auditFiles(repo: string, branch: string, paths: string[], files: Record<string, string>): AuditResult {
+/** Bỏ chú thích để không bắt nhầm chữ trong comment (giữ nguyên "https://"). */
+export function stripComments(src: string) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .split("\n")
+    .map((l) => l.replace(/(^|[^:"'`\\])\/\/.*$/, "$1"))
+    .join("\n");
+}
+
+const PUBLIC_ENV_RE = /(PUBLISHABLE|ANON|_URL$|PROJECT_ID|PROJECT_REF|_SANDBOX$|_APP_ID$|_SITE_)/;
+const SECRET_ENV_RE = /(SECRET|PRIVATE|API_?KEY|SERVICE_ROLE|TOKEN|PASSWORD|PI_)/;
+
+export function auditFiles(repo: string, branch: string, paths: string[], rawFiles: Record<string, string>): AuditResult {
+  const files: Record<string, string> = Object.fromEntries(
+    Object.entries(rawFiles).map(([p, t]) => [p, /\.(tsx?|jsx?|mjs|cjs|vue|svelte|html)$/i.test(p) ? stripComments(t) : t]),
+  );
   const grep = (re: RegExp, filter?: (p: string) => boolean) =>
     Object.entries(files).filter(([p, t]) => (!filter || filter(p)) && re.test(t)).map(([p]) => p);
   const pkg = (() => { try { return JSON.parse(files["package.json"] || "{}"); } catch { return {}; } })() as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
@@ -131,7 +147,7 @@ export function auditFiles(repo: string, branch: string, paths: string[], files:
     detail: !auth.length ? "Chưa gọi Pi.authenticate." : scopes.length ? "authenticate có scopes ['username','payments']." : "authenticate thiếu scope 'payments'.",
     fix: "Pi.authenticate(['username','payments'], onIncompletePaymentFound)." });
 
-  const verify = grep(/api\.minepi\.com\/v2\/me/, isServer);
+  const verify = grep(/api\.minepi\.com\/v2\/me|api\.minepi\.com[\s\S]*[`"'\/]\$?\{?[\w.]*\}?\/me[`"'?]/, isServer);
   add({ id: "verify", title: "Máy chủ xác minh accessToken (/v2/me)", status: !auth.length ? "na" : verify.length ? "ok" : "warn", files: verify,
     detail: verify.length ? "Máy chủ gọi /v2/me để xác minh người dùng." : "Không thấy máy chủ gọi /v2/me — không nên tin username từ trình duyệt.",
     fix: "Gửi accessToken lên backend, backend gọi GET https://api.minepi.com/v2/me với header Authorization: Bearer <token>." });
@@ -152,14 +168,19 @@ export function auditFiles(repo: string, branch: string, paths: string[], files:
     detail: approve.length && complete.length ? "Máy chủ gọi /v2/payments/{id}/approve và /complete." : "Chưa thấy máy chủ gọi đủ /approve và /complete — thanh toán sẽ treo.",
     fix: "Tạo 2 endpoint máy chủ (VD Supabase Edge Function) gọi POST https://api.minepi.com/v2/payments/{id}/approve và /complete {txid} với header Authorization: Key ${PI_API_KEY}." });
 
-  const incomplete = grep(/onIncompletePaymentFound|incomplete_server_payments|function\s+\w*[Ii]ncomplete/);
+  const incomplete = grep(/onIncompletePaymentFound|incomplete_server_payments|[Ii]ncompletePayment|function\s+\w*[Ii]ncomplete/);
   add({ id: "incomplete", title: "Xử lý thanh toán dở dang", status: !pay.length ? "na" : incomplete.length ? "ok" : "fail", files: incomplete,
     detail: incomplete.length ? "Có xử lý onIncompletePaymentFound." : "Không xử lý thanh toán dở — người dùng sẽ bị kẹt, không tạo được giao dịch mới.",
     fix: "Truyền onIncompletePaymentFound vào authenticate; gửi payment lên backend để complete (nếu có txid) hoặc huỷ." });
 
   const leakEnv = grep(/(VITE_|NEXT_PUBLIC_|REACT_APP_)[A-Z_]*PI[A-Z_]*(API_?KEY|SECRET)/);
   const leakKey = grep(/Key\s+[a-z0-9]{40,}/i).concat(grep(/PI_API_KEY\s*=\s*["']?[a-z0-9]{30,}/i));
-  const envFiles = paths.filter((p) => /(^|\/)\.env(\.|$)/.test(p) && !/example|sample/.test(p));
+  // .env bị commit chỉ là lỗi khi chứa biến bí mật (khoá công khai như Supabase publishable/anon thì được phép)
+  const envFiles = paths.filter((p) => {
+    if (!/(^|\/)\.env(\.|$)/.test(p) || /example|sample/.test(p)) return false;
+    const names = (files[p] ?? "").split("\n").map((l) => l.split("=")[0].trim()).filter(Boolean);
+    return names.some((n) => SECRET_ENV_RE.test(n) && !PUBLIC_ENV_RE.test(n));
+  });
   const leakClient = grep(/PI_API_KEY|Authorization:\s*[`"']Key /, isClient).filter((p) => !/supabase\/functions/.test(p));
   const leaks = [...new Set([...leakEnv, ...leakKey, ...envFiles, ...leakClient])];
   add({ id: "secret", title: "Không lộ PI_API_KEY ở trình duyệt / repo", status: leaks.length ? "fail" : "ok", files: leaks,
