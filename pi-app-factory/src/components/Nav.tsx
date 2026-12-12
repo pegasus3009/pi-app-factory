@@ -59,6 +59,11 @@ export default function Nav() {
           </nav>
         )}
         <div className="ml-auto flex items-center gap-3 text-sm">
+          {me?.settings?.network === "testnet" && (
+            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800" title="Bản thử nghiệm dùng Test-π / Testnet build">
+              🧪 Testnet
+            </span>
+          )}
           {me?.user ? (
             <>
               <Link href="/settings" className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-900" title="Credit">

@@ -4,6 +4,7 @@ import { read, write, id, now, audit } from "./db";
 import { approvePayment, completePayment, getPayment, type PiPaymentDTO } from "./pi";
 import { decrypt } from "./crypto";
 import { addCredits } from "./credits";
+import { studioNetwork } from "./studio-network";
 import { config } from "./config";
 import { HttpError } from "./session";
 import type { AppPayment, Network, User } from "./types";
@@ -94,43 +95,49 @@ export async function appIncomplete(hostSlug: string, paymentId: string) {
 
 // ---------- Nạp credit cho Pi App Factory ----------
 
-function studioKey() {
-  if (!config.studioPiApiKey) throw new HttpError(503, "Máy chủ chưa cấu hình PI_API_KEY cho việc nạp credit");
-  return config.studioPiApiKey;
+async function studio(): Promise<{ apiKey: string; network: Network }> {
+  const n = await studioNetwork();
+  if (!n.apiKey)
+    throw new HttpError(503, `Máy chủ chưa cấu hình API key ${n.network === "mainnet" ? "Mainnet (PI_API_KEY_MAINNET)" : "Testnet (PI_API_KEY)"} cho việc nạp credit trên ${n.host}`);
+  return { apiKey: n.apiKey, network: n.network };
 }
 
-const studioNetwork = (): Network => (process.env.PI_NETWORK === "mainnet" ? "mainnet" : "testnet");
+/** Tỉ lệ credit/π theo mạng. Testnet dùng Test-π miễn phí → có thể đặt CREDITS_PER_PI_TESTNET thấp hơn (vd 0) để tránh lạm dụng AI. */
+function rate(network: Network) {
+  const t = process.env.CREDITS_PER_PI_TESTNET;
+  return network === "testnet" && t !== undefined && t !== "" && !Number.isNaN(Number(t)) ? Number(t) : config.creditsPerPi;
+}
 
 export async function creditApprove(user: User, paymentId: string) {
-  const key = studioKey();
-  const dto = await getPayment(key, paymentId);
+  const { apiKey, network } = await studio();
+  const dto = await getPayment(apiKey, paymentId);
   if (dto.user_uid !== user.piUid) throw new HttpError(403, "Thanh toán không thuộc về bạn");
   if (dto.metadata?.kind !== "credit_topup") throw new HttpError(400, "Không phải giao dịch nạp credit");
-  await approvePayment(key, paymentId);
-  return upsertPayment(dto, { userId: user.id, network: studioNetwork(), status: "approved" });
+  await approvePayment(apiKey, paymentId);
+  return upsertPayment(dto, { userId: user.id, network, status: "approved" });
 }
 
 export async function creditComplete(user: User, paymentId: string, txid: string) {
-  const key = studioKey();
-  const before = await getPayment(key, paymentId);
+  const { apiKey, network } = await studio();
+  const before = await getPayment(apiKey, paymentId);
   if (before.user_uid !== user.piUid) throw new HttpError(403, "Thanh toán không thuộc về bạn");
-  const dto = await completePayment(key, paymentId, txid);
-  const pay = await upsertPayment(dto, { userId: user.id, network: studioNetwork(), status: "completed", txid });
-  const credits = Math.floor(dto.amount * config.creditsPerPi);
-  await addCredits(user.id, credits, `Nạp ${dto.amount} π`, { piPaymentId: paymentId, txid });
-  await audit(user.id, "credit_topup", paymentId, { amount: dto.amount, credits });
+  const dto = await completePayment(apiKey, paymentId, txid);
+  const pay = await upsertPayment(dto, { userId: user.id, network, status: "completed", txid });
+  const credits = Math.floor(dto.amount * rate(network));
+  await addCredits(user.id, credits, `Nạp ${dto.amount} ${network === "testnet" ? "Test-π" : "π"}`, { piPaymentId: paymentId, txid });
+  await audit(user.id, "credit_topup", paymentId, { amount: dto.amount, credits, network });
   return { payment: pay, credits };
 }
 
 export async function creditIncomplete(user: User, paymentId: string) {
-  const key = studioKey();
-  const dto = await getPayment(key, paymentId);
+  const { apiKey, network } = await studio();
+  const dto = await getPayment(apiKey, paymentId);
   if (dto.user_uid !== user.piUid) throw new HttpError(403, "Thanh toán không thuộc về bạn");
   const txid = dto.transaction?.txid;
   if (txid && !dto.status.developer_completed) return creditComplete(user, paymentId, txid);
   if (txid && dto.status.developer_completed) {
     // Đảm bảo credit đã được cộng (idempotent theo piPaymentId)
-    await addCredits(user.id, Math.floor(dto.amount * config.creditsPerPi), `Nạp ${dto.amount} π`, { piPaymentId: paymentId, txid });
+    await addCredits(user.id, Math.floor(dto.amount * rate(network)), `Nạp ${dto.amount} ${network === "testnet" ? "Test-π" : "π"}`, { piPaymentId: paymentId, txid });
   }
   return { ok: true };
 }
