@@ -10,6 +10,7 @@ export interface Me {
     allowDevLogin: boolean;
     creditsPerPi: number;
     sandbox: boolean;
+    network?: "testnet" | "mainnet";
     topupEnabled: boolean;
     systemModel: string;
     systemAIEnabled: boolean;
