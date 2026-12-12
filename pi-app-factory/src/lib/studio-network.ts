@@ -13,6 +13,9 @@ const env = (k: string) => (process.env[k] || "").trim();
 // Giá trị CÔNG KHAI của app TopFine Mainnet trên Developer Portal (không phải bí mật — Pi đọc công khai qua /validation-key.txt).
 // Biến môi trường cùng tên luôn được ưu tiên.
 const PUBLIC_DEFAULTS: Record<string, string> = {
+  // App TopFine Testnet (studio.topfine.io) — trước đây nằm ở public/validation-key.txt
+  PI_VALIDATION_KEY_TESTNET:
+    "5d7b773ce693e835e37f8c25373a4c6412ab5569fd133c0adcd53e697187810c96e77c31f667964fd67e1dbb7923a245f61c93dc638915d531080e41020d22a4",
   PI_MAINNET_HOSTS: "topfine.io,www.topfine.io",
   PI_VALIDATION_KEY_MAINNET:
     "f9801fdb9e3c6c8317c7f2cdd2ae35713bc4ccfe81bd0629065a623cf6c9f74d4d8833ac1bf0fa8854ac6dae4010f6f905447e09f30981b62ac8ead3a653a252",
@@ -41,7 +44,7 @@ export function studioKeys(network: Network) {
     };
   return {
     apiKey: env("PI_API_KEY_TESTNET") || (legacyMain ? "" : env("PI_API_KEY")),
-    validationKey: env("PI_VALIDATION_KEY_TESTNET") || (legacyMain ? "" : env("PI_VALIDATION_KEY")),
+    validationKey: env("PI_VALIDATION_KEY_TESTNET") || (legacyMain ? "" : env("PI_VALIDATION_KEY")) || PUBLIC_DEFAULTS.PI_VALIDATION_KEY_TESTNET,
     sandbox: process.env.NEXT_PUBLIC_PI_SANDBOX === "true",
   };
 }
