@@ -118,6 +118,8 @@ export interface Project {
   direction?: string;
   /** Mẫu app (thư viện theo ngành) người dùng chọn khi tạo. */
   templateId?: string;
+  /** Tính năng dựng sẵn (Feature Kit) người dùng chọn — xem lib/features.ts */
+  features?: string[];
   /** AI đang sửa app theo chat (chạy nền). */
   chatBusy?: boolean;
   brief?: IdeaBrief;

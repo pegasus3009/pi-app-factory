@@ -32,7 +32,21 @@ npm run dev                    # http://localhost:3000
 | Hosting app: `/a/<slug>` hoặc subdomain `<slug>.APPS_BASE_DOMAIN`, tự phục vụ `validation-key.txt` | `src/app/a/[host]`, `src/proxy.ts` |
 | Phiên bản, quay lui, phát hành Mainnet chủ động, xuất mã nguồn | `src/app/api/projects/[id]/*` |
 | Sản xuất hàng loạt (song song, dừng ở bước duyệt preview) | `src/lib/batch.ts`, `/batch` |
+| **Thư viện mẫu** (24 mẫu, 7 ngành, xem trước tức thì, lọc & tìm kiếm) | `src/lib/templates.ts`, `/templates` |
+| **Feature Kit** (23 tính năng dựng sẵn: giỏ hàng, đơn hàng, yêu thích, chuỗi ngày, đặt giờ, song ngữ, chế độ tối…) | `src/lib/features.ts` |
+| Helper `PiKit` trong runtime (store, toast, cart, fav, streak, theme, i18n, router, share, countdown…) | `public/pi-runtime.js` |
+| Hệ thiết kế: 16 phong cách, 10 bố cục trang chủ, 5 kiểu thanh toán | `src/lib/design.ts` |
 | Lọc chính sách (cờ bạc, đa cấp, mua bán Pi, passphrase, mạo danh…) + gỡ script ngoài | `src/lib/policy.ts` |
+
+## Kiểm thử
+
+```powershell
+npm test        # vitest: thư viện mẫu, hệ thiết kế, Feature Kit, PiKit, lọc chính sách, chống CSRF
+```
+
+## Thêm một mẫu app mới
+
+Thêm một mục vào `TEMPLATES` trong `src/lib/templates.ts` (id mới, không đổi id cũ vì đã lưu trong dự án): chọn `category`, `design` (phong cách + bố cục trong `design.ts`), `features` (id trong `features.ts`), `pages`, `piModel`, `rules`. Chạy `npm test`: bài test tự kiểm tra mọi tham chiếu hợp lệ và màn xem trước dựng được.
 
 ## Thêm một Skill mới
 

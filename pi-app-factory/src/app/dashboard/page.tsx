@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/client";
 import { useMe, refreshMe } from "@/components/useMe";
 import PiLoginButton from "@/components/PiLoginButton";
-import { TEMPLATES } from "@/lib/templates";
+import { TEMPLATES, templateById } from "@/lib/templates";
+import { FEATURES, FEATURE_GROUPS, type FeatureGroup } from "@/lib/features";
 
 interface Row {
   id: string;
@@ -29,14 +30,35 @@ const STATE_LABEL: Record<string, string> = {
   done: "Xong",
 };
 
-export default function Dashboard() {
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<div className="card text-violet-900/60">Đang tải…</div>}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
   const { me } = useMe();
+  // Mở từ thư viện mẫu: /dashboard?tpl=<id>
+  const initTpl = templateById(useSearchParams().get("tpl") ?? undefined);
   const router = useRouter();
   const [rows, setRows] = useState<Row[]>([]);
-  const [idea, setIdea] = useState("");
+  const [idea, setIdea] = useState(initTpl?.ideaExample ?? "");
   const [domain, setDomain] = useState("");
   const [lang, setLang] = useState("vi");
-  const [tpl, setTpl] = useState<string>("");
+  const [tpl, setTpl] = useState<string>(initTpl?.id ?? "");
+  const [feats, setFeats] = useState<string[]>(initTpl?.features ?? []);
+  const [showFeats, setShowFeats] = useState(false);
+  const [showAllTpl, setShowAllTpl] = useState(false);
+  const pickTpl = (id: string) => {
+    const t = templateById(id);
+    if (!t) return;
+    setTpl(id);
+    setFeats(t.features);
+    setIdea((cur) => (!cur.trim() || TEMPLATES.some((x) => x.ideaExample === cur) ? t.ideaExample : cur));
+  };
+  const toggleFeat = (id: string) => setFeats((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -79,7 +101,7 @@ export default function Dashboard() {
     setBusy(true);
     setErr("");
     try {
-      const r = await api<{ id: string }>("/api/projects", { idea, domainPi: domain || undefined, language: lang, templateId: tpl || undefined });
+      const r = await api<{ id: string }>("/api/projects", { idea, domainPi: domain || undefined, language: lang, templateId: tpl || undefined, features: feats.length ? feats : undefined });
       refreshMe();
       router.push(`/projects/${r.id}`);
     } catch (e) {
@@ -95,15 +117,19 @@ export default function Dashboard() {
         <div>
           <label className="label">Bắt đầu từ mẫu (tuỳ chọn) / Start from a template</label>
           <div className="grid grid-cols-2 gap-2">
-            {TEMPLATES.map((t) => (
+            {(showAllTpl ? TEMPLATES : TEMPLATES.filter((t, i) => i < 6 || t.id === tpl)).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 title={t.desc}
+                aria-pressed={tpl === t.id}
                 onClick={() => {
-                  if (tpl === t.id) return setTpl("");
-                  setTpl(t.id);
-                  if (!idea.trim() || TEMPLATES.some((x) => x.ideaExample === idea)) setIdea(t.ideaExample);
+                  if (tpl === t.id) {
+                    setTpl("");
+                    setFeats([]);
+                    return;
+                  }
+                  pickTpl(t.id);
                 }}
                 className={`rounded-xl border p-2 text-left text-xs transition ${tpl === t.id ? "border-violet-700 bg-violet-50 ring-2 ring-violet-200" : "border-violet-100 hover:border-violet-300"}`}
               >
@@ -112,6 +138,12 @@ export default function Dashboard() {
               </button>
             ))}
           </div>
+          <div className="mt-2 flex justify-between text-xs">
+            <button type="button" className="text-violet-700 underline" onClick={() => setShowAllTpl((v) => !v)}>
+              {showAllTpl ? "Thu gọn" : `Xem thêm (${TEMPLATES.length} mẫu)`}
+            </button>
+            <Link href="/templates" className="text-violet-700 underline">🧩 Thư viện mẫu có xem trước →</Link>
+          </div>
           {tpl && (
             <p className="mt-2 rounded-lg bg-violet-50 px-2 py-1.5 text-xs text-violet-900/80">
               💡 {TEMPLATES.find((t) => t.id === tpl)?.piModel} <br />📏 {TEMPLATES.find((t) => t.id === tpl)?.rules.join(" · ")}
@@ -119,9 +151,42 @@ export default function Dashboard() {
           )}
         </div>
         <div>
+          <button type="button" className="label flex w-full items-center justify-between" aria-expanded={showFeats} onClick={() => setShowFeats((v) => !v)}>
+            <span>Tính năng dựng sẵn ({feats.length}) / Ready-made features</span>
+            <span>{showFeats ? "▴" : "▾"}</span>
+          </button>
+          {showFeats && (
+            <div className="space-y-2">
+              {(Object.keys(FEATURE_GROUPS) as FeatureGroup[]).map((g) => (
+                <div key={g}>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-900/50">{FEATURE_GROUPS[g]}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {FEATURES.filter((f) => f.group === g).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        title={f.desc}
+                        aria-pressed={feats.includes(f.id)}
+                        onClick={() => toggleFeat(f.id)}
+                        className={`rounded-full border px-2 py-0.5 text-xs transition ${feats.includes(f.id) ? "border-violet-700 bg-violet-700 text-white" : "border-violet-200 bg-white hover:bg-violet-50"}`}
+                      >
+                        {f.icon} {f.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {!showFeats && feats.length > 0 && (
+            <p className="text-xs text-violet-900/60">{feats.map((id) => FEATURES.find((f) => f.id === id)?.icon).join(" ")}</p>
+          )}
+        </div>
+        <div>
           <label className="label">Ý tưởng của bạn</label>
           <textarea
             className="input min-h-28"
+            maxLength={4000}
             placeholder="VD: Quán cà phê nhỏ ở Đà Lạt, bán cà phê hạt và nhận thanh toán Pi"
             value={idea}
             onChange={(e) => setIdea(e.target.value)}

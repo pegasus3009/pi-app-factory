@@ -124,6 +124,55 @@ export const STYLES: DesignStyle[] = [
     tokens: { primary: "#E11D48", primaryText: "#FFFFFF", accent: "#111827", bg: "#FFFFFF", surface: "#F8F8F8", text: "#111827", muted: "#6B7280", border: "#ECECEC", radius: 12, font: SANS, headingFont: SANS, shadow: "0 2px 10px rgba(0,0,0,.06)" },
     rules: ["Ảnh/biểu tượng sản phẩm vuông, giá Pi in đậm", "Nút «Mua bằng Pi» cố định dưới màn hình ở trang chi tiết"],
   },
+  {
+    id: "ocean-calm",
+    name: "Biển Xanh Dịu",
+    nameEn: "Ocean Calm",
+    mood: "Trong trẻo, thư giãn, hợp sức khoẻ, thiền, chăm sóc",
+    tokens: { primary: "#0E7490", primaryText: "#FFFFFF", accent: "#F97316", bg: "#F0FBFC", surface: "#FFFFFF", text: "#0B2530", muted: "#5B7A85", border: "#D3EEF2", radius: 20, font: SANS, headingFont: SANS, shadow: "0 8px 24px rgba(14,116,144,.10)" },
+    rules: ["Nhiều khoảng thở, góc bo lớn, sóng/đường cong SVG nhẹ ở hero", "Cam san hô chỉ cho điểm nhấn và huy hiệu"],
+  },
+  {
+    id: "sunset-warm",
+    name: "Hoàng Hôn Ấm",
+    nameEn: "Sunset Warm",
+    mood: "Ấm, cảm xúc, hợp ẩm thực, sự kiện, âm nhạc",
+    tokens: { primary: "#E2531F", primaryText: "#FFFFFF", accent: "#B4236B", bg: "#FFF6EE", surface: "#FFFFFF", text: "#2D1408", muted: "#8A6B5C", border: "#F7DCCB", radius: 16, font: SANS, headingFont: SERIF, shadow: "0 10px 28px rgba(226,83,31,.14)" },
+    rules: ["Hero có dải gradient cam → hồng (linear-gradient từ --c-primary sang --c-accent)", "Tiêu đề serif lớn, ảnh/emoji to, thẻ bo vừa"],
+  },
+  {
+    id: "midnight-gold",
+    name: "Đêm Vàng Kim",
+    nameEn: "Midnight Gold",
+    mood: "Cao cấp, bí ẩn, hợp hội viên, vé VIP, sưu tầm",
+    dark: true,
+    tokens: { primary: "#D4AF37", primaryText: "#14110A", accent: "#7C5CFF", bg: "#0E0D12", surface: "#18161F", text: "#F3EFE3", muted: "#9C96A8", border: "#2B2836", radius: 12, font: SANS, headingFont: SERIF, shadow: "0 0 0 1px rgba(212,175,55,.18), 0 12px 30px rgba(0,0,0,.5)" },
+    rules: ["Viền vàng mảnh quanh thẻ nổi bật, chữ hoa giãn cách cho nhãn", "Hạn chế màu: đen, vàng kim, tím rất ít"],
+  },
+  {
+    id: "neo-brutal",
+    name: "Tân Thô Mộc",
+    nameEn: "Neo Brutal",
+    mood: "Cá tính, táo bạo, hợp nhà sáng tạo, indie, công cụ vui",
+    tokens: { primary: "#111111", primaryText: "#FFE14D", accent: "#FF5C8A", bg: "#FFF9E5", surface: "#FFFFFF", text: "#111111", muted: "#4B4B4B", border: "#111111", radius: 8, font: SANS, headingFont: SANS, shadow: "4px 4px 0 #111111" },
+    rules: ["Viền đen 2px, bóng khối lệch 4px không mờ; khi bấm dịch 2px và giảm bóng", "Màu khối mạnh (vàng, hồng), chữ đậm cỡ lớn"],
+  },
+  {
+    id: "mint-fresh",
+    name: "Bạc Hà Tươi",
+    nameEn: "Mint Fresh",
+    mood: "Tươi mới, khoẻ khoắn, hợp thể thao, dinh dưỡng, thói quen",
+    tokens: { primary: "#10B981", primaryText: "#FFFFFF", accent: "#6366F1", bg: "#F3FBF7", surface: "#FFFFFF", text: "#0B2A1F", muted: "#5D7A6E", border: "#D5F0E4", radius: 16, font: SANS, headingFont: SANS, shadow: "0 6px 18px rgba(16,185,129,.12)" },
+    rules: ["Vòng tiến độ (SVG circle) cho mục tiêu ngày", "Số liệu lớn, nhãn nhỏ, biểu tượng tròn nền nhạt"],
+  },
+  {
+    id: "candy-pop",
+    name: "Kẹo Ngọt",
+    nameEn: "Candy Pop",
+    mood: "Dễ thương, sinh động, hợp thiếu nhi, quà tặng, sticker",
+    tokens: { primary: "#A855F7", primaryText: "#FFFFFF", accent: "#F472B6", bg: "#FDF4FF", surface: "#FFFFFF", text: "#3B0764", muted: "#8E6BA8", border: "#F3D9FB", radius: 24, font: SANS, headingFont: SANS, shadow: "0 8px 0 #F3D9FB" },
+    rules: ["Bo tròn rất lớn, nút viên thuốc, biểu tượng emoji to", "Nền có chấm bi nhẹ (radial-gradient), màu tím–hồng"],
+  },
 ];
 
 export const HOME: DesignPattern[] = [
@@ -133,6 +182,10 @@ export const HOME: DesignPattern[] = [
   { id: "dashboard", name: "Bảng điều khiển", desc: "Thẻ số liệu tổng quan + biểu đồ đơn giản (SVG) + hoạt động gần đây" },
   { id: "search-list", name: "Tìm kiếm + danh sách", desc: "Ô tìm kiếm cố định, chip lọc, danh sách kết quả" },
   { id: "game-lobby", name: "Sảnh game", desc: "Thẻ lớn chọn chế độ chơi, điểm/huy hiệu, bảng xếp hạng" },
+  { id: "bento", name: "Lưới bento", desc: "Lưới ô kích thước khác nhau: 1 ô lớn nổi bật + các ô nhỏ số liệu/lối tắt" },
+  { id: "stories", name: "Story + nội dung", desc: "Hàng vòng tròn story cuộn ngang trên cùng, bên dưới là thẻ nội dung lớn" },
+  { id: "timeline", name: "Dòng thời gian", desc: "Các mốc theo thời gian với chấm và đường dọc, phù hợp lịch trình/tiến độ" },
+  { id: "profile", name: "Hồ sơ / link-in-bio", desc: "Ảnh đại diện tròn, tên, mô tả, danh sách nút liên kết/dịch vụ xếp dọc" },
 ];
 
 export const ONBOARDING: DesignPattern[] = [
@@ -152,6 +205,7 @@ export const PAY: DesignPattern[] = [
   { id: "unlock-sheet", name: "Mở khóa (bottom sheet)", desc: "Nội dung khóa có biểu tượng ổ khóa; chạm mở bottom sheet xác nhận giá Pi" },
   { id: "tip-jar", name: "Ủng hộ", desc: "Chọn nhanh 0.1 / 0.5 / 1 π hoặc nhập số, kèm lời nhắn" },
   { id: "cart", name: "Giỏ hàng", desc: "Thêm vào giỏ, tóm tắt tổng Pi, nút thanh toán cố định dưới" },
+  { id: "pass", name: "Thẻ hội viên", desc: "Thẻ hội viên trả trước theo kỳ (tháng/quý) dạng thẻ bo góc có hạn dùng; gia hạn thủ công bằng Pi" },
 ];
 
 export const DEFAULT_DESIGN: DesignSelection = { styleId: "pi-violet", home: "hero-cta", onboarding: "welcome", nav: "bottom-tabs", pay: "pricing-cards" };
@@ -229,12 +283,17 @@ export function sampleHtml(sel: DesignSelection, appName = "Pi App") {
     feed: `<h2>Mới nhất</h2>${[1, 2, 3].map((i) => `<div class="row"><div class="av">${["🌿", "🎨", "🚀"][i - 1]}</div><div><b>Bài viết ${i}</b><small>Mô tả ngắn cho nội dung…</small></div><span class="chip">♥ ${i * 7}</span></div>`).join("")}`,
     dashboard: `<h2>Tổng quan</h2><div class="grid2">${card("π", "12.5", "Số dư")}${card("📈", "+8%", "Tuần này")}</div><div class="card chart"><svg viewBox="0 0 200 60"><polyline fill="none" stroke="var(--c-primary)" stroke-width="3" points="0,50 40,38 80,42 120,20 160,26 200,8"/></svg></div>`,
     "search-list": `<div class="search">🔍 Tìm kiếm…</div><div class="chips"><span class="chip on">Tất cả</span><span class="chip">Gần đây</span><span class="chip">Nổi bật</span></div>${[1, 2, 3].map((i) => `<div class="row"><div class="av">📍</div><div><b>Kết quả ${i}</b><small>Thông tin phụ</small></div><span class="chip">›</span></div>`).join("")}`,
+    bento: `<div class="bento"><div class="card b1"><div class="ic">✨</div><b>Nổi bật hôm nay</b><small>Ô lớn cho nội dung chính</small></div>${card("π", "3.2", "Đã dùng")}${card("🎯", "4/5", "Mục tiêu")}<div class="card b2"><b>Lối tắt</b><div class="chips"><span class="chip on">Mới</span><span class="chip">Đã lưu</span></div></div></div>`,
+    stories: `<div class="stories">${["🌅", "🍜", "🎵", "🌿", "📷"].map((e, i) => `<div><div class="st${i ? "" : " on"}">${e}</div><small>Mục ${i + 1}</small></div>`).join("")}</div><div class="card big"><div class="ic">🍜</div><b>Bài nổi bật</b><small>Nội dung lớn bên dưới story</small></div>`,
+    timeline: `<h2>Lịch trình</h2><div class="tl">${["08:00 Khai mạc", "10:30 Hội thảo", "14:00 Workshop"].map((t, i) => `<div class="tli${i ? "" : " on"}"><b>${t.slice(0, 5)}</b><span>${t.slice(6)}</span></div>`).join("")}</div>`,
+    profile: `<div class="prof"><div class="pav">🙂</div><h1>${name}</h1><p>Mô tả ngắn về bạn</p></div>${["🎨 Dịch vụ thiết kế", "📷 Bộ ảnh", "💬 Liên hệ"].map((t) => `<div class="row lk"><b>${t}</b><span class="chip">›</span></div>`).join("")}`,
     "game-lobby": `<div class="card big"><div class="ic">🎮</div><b>Chơi ngay</b><small>Chế độ thường</small><div class="bar"><i></i></div></div><div class="grid2">${card("🏆", "Xếp hạng", "#12")}${card("⭐", "Huy hiệu", "5/20")}</div>`,
   };
   const pay: Record<string, string> = {
     "pricing-cards": `<div class="grid2"><div class="card"><b>Cơ bản</b><small>0.5 π</small></div><div class="card hl"><b>Nâng cao ★</b><small>1 π</small></div></div>`,
     "unlock-sheet": `<div class="card lock">🔒 Nội dung nâng cao <button class="btn sm">Mở khóa 0.3 π</button></div>`,
     "tip-jar": `<div class="card"><b>Ủng hộ tác giả</b><div class="chips"><span class="chip on">0.1 π</span><span class="chip">0.5 π</span><span class="chip">1 π</span></div></div>`,
+    pass: `<div class="card passc"><small>THẺ HỘI VIÊN</small><b>${name} Plus</b><small>Hạn dùng 30 ngày · 2 π</small><button class="btn sm">Gia hạn bằng Pi</button></div>`,
     cart: `<div class="sticky"><span>2 món · <b>1.3 π</b></span><button class="btn sm">Thanh toán bằng Pi</button></div>`,
   };
   const top = sel.nav === "top-bar" ? `<header class="top"><b>${name}</b><span>☰</span></header>` : "";
@@ -258,5 +317,10 @@ small{display:block;color:var(--c-muted);font-size:12px}p{color:var(--c-muted);m
 .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:var(--c-surface);border-top:1px solid var(--c-border);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}.tabs span{text-align:center;opacity:.6}.tabs .on{opacity:1;color:var(--c-primary)}
 .sticky{position:fixed;left:0;right:0;bottom:${sel.nav === "bottom-tabs" ? "54px" : "0"};display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--c-surface);border-top:1px solid var(--c-border)}
 .ob{font-size:11px;text-align:center;color:var(--c-muted);margin-bottom:8px}
+.bento{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.bento .b1{grid-row:span 2;background:linear-gradient(135deg,var(--c-primary),var(--c-accent));color:var(--c-on-primary)}.bento .b1 small{color:inherit;opacity:.85}.bento .b2{grid-column:span 2}
+.stories{display:flex;gap:10px;overflow:hidden;margin-bottom:12px}.stories>div{text-align:center}.st{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-size:24px;background:var(--c-surface);border:2px solid var(--c-border)}.st.on{border-color:var(--c-primary);box-shadow:0 0 0 2px var(--c-accent)}
+.tl{border-left:2px solid var(--c-border);margin-left:8px;padding-left:14px}.tli{position:relative;background:var(--c-surface);border:1px solid var(--c-border);border-radius:var(--radius);padding:10px;margin-bottom:8px;display:flex;gap:10px}.tli:before{content:"";position:absolute;left:-21px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--c-border)}.tli.on:before{background:var(--c-primary)}
+.prof{text-align:center;margin:10px 0 14px}.pav{width:84px;height:84px;margin:0 auto 6px;border-radius:50%;display:grid;place-items:center;font-size:40px;background:var(--c-surface);border:3px solid var(--c-primary)}.lk{justify-content:space-between}
+.passc{background:linear-gradient(135deg,var(--c-primary),var(--c-accent));color:var(--c-on-primary);display:grid;gap:4px}.passc small{color:inherit;opacity:.85}.passc .btn{background:var(--c-surface);color:var(--c-text);justify-self:start;margin-top:6px}
 </style></head><body>${top}<main>${sel.onboarding !== "none" ? `<div class="ob">${sel.onboarding === "steps3" ? "● ○ ○ — có 3 màn giới thiệu trước trang này" : "Có màn chào + «Đăng nhập với Pi» trước trang này"}</div>` : ""}${homeBlocks[sel.home] ?? homeBlocks["hero-cta"]}${pay[sel.pay] ?? ""}</main>${tabs}</body></html>`;
 }
