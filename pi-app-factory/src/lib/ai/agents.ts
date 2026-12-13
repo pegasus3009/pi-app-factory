@@ -1,5 +1,6 @@
 import { designSpec } from "../design";
 import { templatePrompt } from "../templates";
+import { featuresPrompt } from "../features";
 import { generate, extractJson, extractHtml } from "./providers";
 import { loadSkills, resolveSkills, suggestAppType } from "../skills";
 import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
@@ -16,6 +17,15 @@ Runtime cung cấp đối tượng toàn cục \`window.PiApp\`:
 - \`await PiApp.pay({ amount: number, memo: string, metadata?: object }): Promise<{ status: "completed", paymentId: string, txid: string }>\` — ném Error khi người dùng hủy hoặc lỗi. Phần approve/complete phía server và thanh toán dở dang đã được runtime xử lý.
 - \`PiApp.network\`: "testnet" | "mainnet" | "preview"
 - Sự kiện \`window.addEventListener("piapp:ready", ...)\` khi runtime sẵn sàng (có thể gọi ngay vì PiApp có sẵn trước script của bạn).
+Runtime cũng cung cấp \`window.PiKit\` — helper giao diện dựng sẵn, ƯU TIÊN dùng thay vì tự viết lại:
+- \`PiKit.store.get(key, default)\`, \`.set(key, value)\`, \`.push(key, item, max?)\`, \`.del(key)\` — localStorage JSON, tự có tiền tố theo app
+- \`PiKit.toast(msg, "ok"|"err"|"info")\` — thông báo nhanh (không dùng alert)
+- \`PiKit.cart\`: \`add({id,name,price}, qty?)\`, \`setQty(id,n)\`, \`remove(id)\`, \`items()\`, \`count()\`, \`total()\`, \`clear()\`; sự kiện "pikit:cart"
+- \`PiKit.fav\`: \`toggle(id)\`, \`has(id)\`, \`all()\` · \`PiKit.streak\`: \`hit()\`, \`get()\` → {count,last}
+- \`PiKit.theme\`: \`init()\`, \`toggle()\`, \`set("dark"|"light")\` — đặt data-theme trên <html>
+- \`PiKit.i18n.init({vi:{…},en:{…}})\`, \`PiKit.i18n.set(lang)\`, \`PiKit.t(key)\` — tự điền phần tử có data-i18n / data-i18n-placeholder
+- \`PiKit.router.start("home")\`, \`PiKit.router.go(id)\` — hiện <section data-page="id"> theo hash "#/id", đánh dấu [data-nav="id"] đang chọn; sự kiện "pikit:page"
+- \`PiKit.copy(text)\`, \`PiKit.share({title,text,url})\`, \`PiKit.countdown(el, isoDate, onDone?)\`, \`PiKit.fmtPi(n)\`, \`PiKit.norm(s)\` (bỏ dấu để tìm kiếm), \`PiKit.code(s)\` (mã xác nhận 6 ký tự)
 Ký hiệu tiền: dùng "π". Không quy đổi Pi ra tiền pháp định, không hứa lợi nhuận, không cá cược.
 `;
 
@@ -152,6 +162,7 @@ export async function makeBlueprint(p: Project): Promise<Blueprint> {
     prompt: `Idea Brief:
 ${JSON.stringify(p.brief, null, 2)}
 ${templatePrompt(p.templateId)}
+${featuresPrompt(p.features)}
 
 Skill đã chọn:
 ${skills.map((s) => s.prompt).join("\n\n")}
@@ -198,6 +209,7 @@ ${JSON.stringify(p.blueprint, null, 2)}
 Hướng dẫn từ các Skill:
 ${skills.map((s) => s.prompt).join("\n\n")}
 
+${featuresPrompt(p.features)}
 ${p.blueprint.design ? `${designSpec(p.blueprint.design)}\n` : ""}${p.blueprint.styleNotes ? `Yêu cầu giao diện của chủ app (ƯU TIÊN làm đúng):\n${p.blueprint.styleNotes}\n` : ""}
 Hãy viết app hoàn chỉnh bằng ngôn ngữ "${p.language}". Viết phần <style> và bố cục trang chủ TRƯỚC, script ở cuối <body> (để xem trước trực tiếp hiển thị sớm).`,
   });

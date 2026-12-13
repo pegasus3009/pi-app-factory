@@ -6,6 +6,7 @@ import { quickPolicyCheck } from "./policy";
 import { emitEvent } from "./plugins";
 import { normalizeDesign } from "./design";
 import { templateById } from "./templates";
+import { normalizeFeatures } from "./features";
 import { HttpError } from "./session";
 import { config } from "./config";
 import type { IdeaBrief, Network, Project } from "./types";
@@ -25,10 +26,14 @@ export function slugify(s: string) {
 }
 
 // Subdomain dành riêng cho hệ thống — không cấp cho app (xem src/proxy.ts)
+/** Giới hạn độ dài ý tưởng / yêu cầu chỉnh sửa gửi cho AI (chặn prompt khổng lồ đốt chi phí). */
+export const MAX_TEXT = 4000;
+
 export const RESERVED_SLUGS = new Set(["www", "api", "admin", "studio", "app", "mail", "static", "cdn", "a"]);
 
-export async function createProject(userId: string, input: { idea: string; domainPi?: string; language?: string; batchId?: string; templateId?: string }) {
+export async function createProject(userId: string, input: { idea: string; domainPi?: string; language?: string; batchId?: string; templateId?: string; features?: string[] }) {
   const idea = input.idea.trim();
+  if (idea.length > MAX_TEXT) throw new HttpError(413, `Ý tưởng quá dài (tối đa ${MAX_TEXT} ký tự).`);
   if (!idea && !input.domainPi) throw new HttpError(400, "Hãy nhập ý tưởng hoặc domain .pi");
   const domainPi = input.domainPi?.trim().toLowerCase() || undefined;
   return write((db) => {
@@ -58,6 +63,7 @@ export async function createProject(userId: string, input: { idea: string; domai
       chat: [],
       batchId: input.batchId,
       templateId: templateById(input.templateId)?.id,
+      features: normalizeFeatures(input.features) ?? templateById(input.templateId)?.features,
       createdAt: now(),
       updatedAt: now(),
     };
@@ -372,6 +378,7 @@ export async function autoChecklist(p: Project) {
 export async function chatEdit(userId: string, projectId: string, instruction: string) {
   const p = await getProject(userId, projectId);
   if (!instruction.trim()) throw new HttpError(400, "Hãy nhập yêu cầu");
+  if (instruction.length > MAX_TEXT) throw new HttpError(413, `Yêu cầu quá dài (tối đa ${MAX_TEXT} ký tự).`);
   if (p.chatBusy || jobs.has(projectId)) throw new HttpError(409, "AI đang làm việc với dự án này, hãy đợi xong.");
   if (!p.versions.length) throw new HttpError(400, "App chưa được sinh");
   const q = quickPolicyCheck(instruction);

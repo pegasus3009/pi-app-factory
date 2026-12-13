@@ -21,7 +21,8 @@ export function stripNegations(text: string) {
 
 export function quickPolicyCheck(text: string): { allowed: boolean; reasons: string[] } {
   const t = stripNegations(text);
-  const hits = BLOCKED.filter((w) => t.includes(w));
+  // Khớp theo ranh giới từ (Unicode) để "bán pizza", "mua pin", "Essex" không bị chặn nhầm
+  const hits = BLOCKED.filter((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(t));
   return hits.length
     ? { allowed: false, reasons: hits.map((h) => `Chứa nội dung không được phép: "${h}"`) }
     : { allowed: true, reasons: [] };

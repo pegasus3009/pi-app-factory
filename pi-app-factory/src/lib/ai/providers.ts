@@ -58,6 +58,11 @@ async function callAnthropic(apiKey: string | undefined, model: string, i: Gener
   return { text, tokensIn: msg.usage.input_tokens, tokensOut: msg.usage.output_tokens, model: msg.model };
 }
 
+/** Thời gian chờ tối đa cho nhà cung cấp BYOK: bước sinh/sửa HTML lâu hơn các bước JSON. */
+export function providerTimeoutMs(stage: string) {
+  return stage === "build" || stage === "edit" ? 10 * 60_000 : 2 * 60_000;
+}
+
 async function callOpenAICompatible(apiKey: string, baseUrl: string, model: string, i: GenerateInput) {
   const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
@@ -69,6 +74,7 @@ async function callOpenAICompatible(apiKey: string, baseUrl: string, model: stri
         { role: "user", content: i.prompt },
       ],
     }),
+    signal: AbortSignal.timeout(providerTimeoutMs(i.stage)),
   });
   if (!res.ok) throw new HttpError(502, `Nhà cung cấp AI lỗi ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j = await res.json();
@@ -88,6 +94,7 @@ async function callGemini(apiKey: string, model: string, i: GenerateInput) {
       systemInstruction: { parts: [{ text: i.system }] },
       contents: [{ role: "user", parts: [{ text: i.prompt }] }],
     }),
+    signal: AbortSignal.timeout(providerTimeoutMs(i.stage)),
   });
   if (!res.ok) throw new HttpError(502, `Gemini lỗi ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j = await res.json();

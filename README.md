@@ -5,6 +5,7 @@
 | [`PI_APP_STUDIO_SPEC.md`](PI_APP_STUDIO_SPEC.md) | Tài liệu đặc tả sản phẩm |
 | [`pi-app-factory/`](pi-app-factory/README.md) | Mã nguồn web app (Next.js) |
 | [`pi-app-factory/deploy/`](pi-app-factory/deploy/DEPLOY.md) | Triển khai lên VPS |
+| [`docs/AUDIT-2026-12.md`](docs/AUDIT-2026-12.md) | Rà soát toàn diện & đề xuất nâng cấp (12/2026) |
 | [`sync.ps1`](sync.ps1) | Đồng bộ 2 chiều mã nguồn máy ↔ GitHub |
 | [`scripts/`](scripts) | Tạo khóa & kéo bản sao lưu dữ liệu về máy |
 
