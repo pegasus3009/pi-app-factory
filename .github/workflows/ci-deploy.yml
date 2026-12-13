@@ -1,4 +1,7 @@
-# Kiểm tra mọi lần push/PR; push lên main => tự deploy lên VPS (nếu đã cấu hình secrets).
+# Kiểm tra mọi lần push/PR. App trên VPS chạy bằng project Docker "pi-app-factory" (Hostinger),
+# tự clone main khi được cập nhật, nên bước deploy qua SSH mặc định TẮT.
+# Muốn bật lại: đặt biến repo SSH_DEPLOY=true (Settings → Secrets and variables → Actions → Variables)
+# và có đủ các secrets dưới đây.
 # Secrets cần đặt trong GitHub: Settings → Secrets and variables → Actions
 #   VPS_HOST         IP hoặc tên máy chủ
 #   VPS_USER         user SSH (root hoặc user có sudo không cần mật khẩu)
@@ -48,11 +51,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      HAS_VPS: ${{ secrets.VPS_HOST != '' && secrets.VPS_SSH_KEY != '' }}
+      HAS_VPS: ${{ vars.SSH_DEPLOY == 'true' && secrets.VPS_HOST != '' && secrets.VPS_SSH_KEY != '' }}
     steps:
-      - name: Bỏ qua nếu chưa cấu hình VPS
+      - name: Bỏ qua nếu chưa bật deploy SSH
         if: env.HAS_VPS != 'true'
-        run: echo "::notice::Chưa đặt secrets VPS_HOST/VPS_SSH_KEY — bỏ qua bước deploy."
+        run: echo "::notice::Deploy qua SSH đang tắt (cần biến SSH_DEPLOY=true và secrets VPS_HOST/VPS_SSH_KEY). App trên VPS được cập nhật qua Docker."
 
       - uses: actions/checkout@v5
         if: env.HAS_VPS == 'true'
