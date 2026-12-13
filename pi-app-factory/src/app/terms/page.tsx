@@ -3,7 +3,7 @@ import Legal, { type Section } from "@/components/Legal";
 
 export const metadata: Metadata = { title: "Điều khoản sử dụng — Pi App Factory" };
 
-const CONTACT = "kienphuc82@gmail.com";
+const CONTACT = "admin@topfine.io";
 
 const vi: Section[] = [
   { h: "1. Chấp nhận điều khoản", p: ["Khi đăng nhập hoặc sử dụng Pi App Factory (topfine.io, studio.topfine.io), bạn đồng ý với các điều khoản này và Chính sách quyền riêng tư. Nếu không đồng ý, vui lòng không sử dụng dịch vụ."] },
