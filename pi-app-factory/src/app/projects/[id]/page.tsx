@@ -496,7 +496,7 @@ function StepPanel({ d, stepKey, run, act, busy, simple = false }: { d: Data; st
               placeholder="VD: Phong cách hiện đại, nền sáng, màu chủ đạo xanh ngọc; trang chủ có banner lớn, 3 thẻ tính năng, nút «Bắt đầu» nổi bật; dùng nhiều emoji minh hoạ."
             />
           </label>
-          <p>Ước tính chi phí bước sinh app (AI hệ thống): ~<b>{bp.estimatedCredits}</b> credit.</p>
+          <p>Bước sinh app (AI hệ thống) cần giữ chỗ tối đa ~<b>{bp.estimatedCredits}</b> credit; chỉ trừ theo mức dùng thật, phần dư trả lại ngay.</p>
           <div className="flex gap-2">
             <button className="btn" disabled={busy} onClick={() => act("blueprint_review", { styleNotes, design })}>Duyệt & sinh app →</button>
             {rerun("blueprint", "Lập lại")}

@@ -167,6 +167,8 @@ export default function PreviewPane({
             ref={frame}
             title="Xem trước app"
             srcDoc={doc}
+            // Mã app chạy trong sandbox (origin "null"): không đọc được phiên đăng nhập của Studio
+            sandbox="allow-scripts allow-forms allow-modals allow-popups"
             className={`h-[720px] w-full rounded-2xl border-8 border-violet-950 bg-white ${device === "mobile" ? "max-w-[420px]" : "max-w-none"}`}
           />
         )}

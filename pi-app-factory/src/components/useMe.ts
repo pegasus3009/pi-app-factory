@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
 
 export interface Me {
-  user: { id: string; username: string; plan: string } | null;
+  user: { id: string; username: string; plan: string; piUid?: string; aliasOf?: string } | null;
   isAdmin?: boolean;
   settings: {
     appName: string;

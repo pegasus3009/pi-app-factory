@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { config } from "../config";
 import { decrypt } from "../crypto";
 import { read, write, id, now } from "../db";
-import { addCredits, requireBalance } from "../credits";
+import { addCredits, releaseHold, requireBalance, reserveCredits } from "../credits";
 import { HttpError } from "../session";
 import type { AIProviderConfig } from "../types";
 import { mockGenerate } from "./mock";
@@ -30,6 +30,26 @@ export interface GenerateOutput {
   costCredits: number;
 }
 
+/** Token đầu ra tối đa theo bước (gồm cả token suy nghĩ). Là trần chi phí thật → dùng để giữ chỗ credit. */
+export function maxOutputTokens(stage: string) {
+  return stage === "build" || stage === "edit" ? 64000 : 12000;
+}
+
+/** Ước tính token đầu vào (bảo thủ: ~2,5 ký tự/token cho văn bản tiếng Việt lẫn mã). */
+export function estimateTokens(text: string) {
+  return Math.ceil(text.length / 2.5);
+}
+
+/** Số credit giữ chỗ = chi phí nếu AI dùng hết trần token ra. */
+export function holdCreditsFor(i: { stage: string; system: string; prompt: string }, priceIn = config.systemPriceIn, priceOut = config.systemPriceOut) {
+  return creditsFor(estimateTokens(i.system + i.prompt), maxOutputTokens(i.stage), priceIn, priceOut);
+}
+
+/** Ước tính credit giữ chỗ cho bước sinh app (hiện ở Blueprint), với ~10k token đầu vào. */
+export function buildHoldEstimate() {
+  return creditsFor(10_000, maxOutputTokens("build"), config.systemPriceIn, config.systemPriceOut);
+}
+
 // Các model hỗ trợ fallbacks phía server (khi bị từ chối do bộ lọc an toàn)
 const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2", "claude-sonnet-5-5"]);
 
@@ -40,7 +60,7 @@ async function callAnthropic(apiKey: string | undefined, model: string, i: Gener
   // Streaming để tránh timeout với đầu ra dài (sinh cả file HTML)
   const stream = client.beta.messages.stream({
     model,
-    max_tokens: 64000,
+    max_tokens: maxOutputTokens(i.stage),
     system: i.system,
     messages: [{ role: "user", content: i.prompt }],
     output_config: { effort: i.effort ?? "medium" },
@@ -63,7 +83,7 @@ export function providerTimeoutMs(stage: string) {
   return stage === "build" || stage === "edit" ? 10 * 60_000 : 2 * 60_000;
 }
 
-async function callOpenAICompatible(apiKey: string, baseUrl: string, model: string, i: GenerateInput) {
+async function callOpenAICompatible(apiKey: string, baseUrl: string, model: string, i: GenerateInput, capOutput = false) {
   const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -73,6 +93,8 @@ async function callOpenAICompatible(apiKey: string, baseUrl: string, model: stri
         { role: "system", content: i.system },
         { role: "user", content: i.prompt },
       ],
+      // Chỉ đặt trần khi gọi bằng khoá hệ thống (API OpenAI chính thức) — để chi phí không vượt phần giữ chỗ
+      ...(capOutput ? { max_completion_tokens: maxOutputTokens(i.stage) } : {}),
     }),
     signal: AbortSignal.timeout(providerTimeoutMs(i.stage)),
   });
@@ -93,6 +115,7 @@ async function callGemini(apiKey: string, model: string, i: GenerateInput) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: i.system }] },
       contents: [{ role: "user", parts: [{ text: i.prompt }] }],
+      generationConfig: { maxOutputTokens: maxOutputTokens(i.stage) },
     }),
     signal: AbortSignal.timeout(providerTimeoutMs(i.stage)),
   });
@@ -126,6 +149,7 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
   let r: { text: string; tokensIn: number; tokensOut: number; model: string };
   let provider: string;
   let cost: number;
+  let charged = false; // nhánh System AI tự trừ credit trước khi nhả giữ chỗ
 
   if (process.env.AI_MOCK === "true") {
     provider = "mock";
@@ -149,24 +173,33 @@ export async function generate(i: GenerateInput): Promise<GenerateOutput> {
         "AI hệ thống chưa được bật (máy chủ chưa có ANTHROPIC_API_KEY). Vào «AI & Credit» → chọn AI riêng (BYOK) với khóa của bạn, hoặc nhờ quản trị thêm khóa. Không bị trừ credit. / System AI is not configured yet; use BYOK in «AI & Credit».",
       );
     }
-    await requireBalance(i.userId, i.minCredits ?? 5);
     // Quản trị có thể định tuyến từng bước sang model/nhà cung cấp khác (trang Plugin)
     const route = await getAIRoute(i.stage);
-    if (route?.provider === "openai") {
-      if (!process.env.OPENAI_API_KEY?.trim()) throw new HttpError(503, `Bước «${i.stage}» được định tuyến sang OpenAI nhưng máy chủ chưa có OPENAI_API_KEY. Quản trị sửa ở 🔌 Plugin → Định tuyến AI.`);
-      r = await callOpenAICompatible(process.env.OPENAI_API_KEY!, openaiBase(), route.model, i);
-      provider = "system:openai";
-    } else if (route?.provider === "gemini") {
-      if (!process.env.GEMINI_API_KEY?.trim()) throw new HttpError(503, `Bước «${i.stage}» được định tuyến sang Gemini nhưng máy chủ chưa có GEMINI_API_KEY. Quản trị sửa ở 🔌 Plugin → Định tuyến AI.`);
-      r = await callGemini(process.env.GEMINI_API_KEY!, route.model, i);
-      provider = "system:gemini";
-    } else {
-      r = await callAnthropic(sysKey, route?.model || config.systemModel, i);
+    // Giữ chỗ chi phí TỐI ĐA trước khi gọi (chống chạy song song để tiêu vượt số dư); trả lại phần dư sau
+    const hold = Math.max(i.minCredits ?? 5, holdCreditsFor(i, route?.priceIn ?? config.systemPriceIn, route?.priceOut ?? config.systemPriceOut));
+    const hid = await reserveCredits(i.userId, hold);
+    try {
+      if (route?.provider === "openai") {
+        if (!process.env.OPENAI_API_KEY?.trim()) throw new HttpError(503, `Bước «${i.stage}» được định tuyến sang OpenAI nhưng máy chủ chưa có OPENAI_API_KEY. Quản trị sửa ở 🔌 Plugin → Định tuyến AI.`);
+        r = await callOpenAICompatible(process.env.OPENAI_API_KEY!, openaiBase(), route.model, i, true);
+        provider = "system:openai";
+      } else if (route?.provider === "gemini") {
+        if (!process.env.GEMINI_API_KEY?.trim()) throw new HttpError(503, `Bước «${i.stage}» được định tuyến sang Gemini nhưng máy chủ chưa có GEMINI_API_KEY. Quản trị sửa ở 🔌 Plugin → Định tuyến AI.`);
+        r = await callGemini(process.env.GEMINI_API_KEY!, route.model, i);
+        provider = "system:gemini";
+      } else {
+        r = await callAnthropic(sysKey, route?.model || config.systemModel, i);
+      }
+      cost = route ? creditsFor(r.tokensIn, r.tokensOut, route.priceIn, route.priceOut) : systemCostCredits(r.tokensIn, r.tokensOut);
+      // Trừ chi phí thật TRƯỚC khi nhả giữ chỗ → không có khoảnh khắc nào số dư bị tính thiếu
+      await addCredits(i.userId, -cost, `AI: ${i.stage}`, { refType: "project", refId: i.projectId });
+      charged = true;
+    } finally {
+      releaseHold(hid);
     }
-    cost = route ? creditsFor(r.tokensIn, r.tokensOut, route.priceIn, route.priceOut) : systemCostCredits(r.tokensIn, r.tokensOut);
   }
 
-  if (cost > 0) await addCredits(i.userId, -cost, `AI: ${i.stage}`, { refType: "project", refId: i.projectId });
+  if (!charged && cost > 0) await addCredits(i.userId, -cost, `AI: ${i.stage}`, { refType: "project", refId: i.projectId });
   await write((db) => {
     db.aiUsage.push({
       id: id("ai_"),

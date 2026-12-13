@@ -189,7 +189,7 @@ Mỗi app trên Pi Developer Portal cần một URL riêng. Vì vậy Factory ch
 | Dịch vụ | `pi-app-factory-testnet` (cổng 3001) | `pi-app-factory` (cổng 3000) |
 | Cấu hình | `/etc/pi-app-factory/env-testnet` | `/etc/pi-app-factory/env` |
 | Dữ liệu | `/var/lib/pi-app-factory-testnet` | `/var/lib/pi-app-factory` |
-| App người dùng tạo ra | xem tại `studio.tenmien.com/a/<slug>` | `<slug>.tenmien.com`, `<slug>-test.tenmien.com` |
+| App người dùng tạo ra | xem tại `studio.tenmien.com/a/<slug>` (chạy trong **CSP sandbox**) | `<slug>.tenmien.com`, `<slug>-test.tenmien.com` |
 
 Bật bản testnet (1 lần, sau khi đã deploy):
 
@@ -200,5 +200,22 @@ systemctl restart pi-app-factory-testnet
 ```
 
 Bản chính chuyển sang mainnet khi app Mainnet trên Portal đã sẵn sàng: trong `/etc/pi-app-factory/env` đặt `PI_NETWORK=mainnet`, `PI_API_KEY` và `PI_VALIDATION_KEY` của app **Mainnet**, rồi `systemctl restart pi-app-factory`.
+
+### Cô lập app sinh ra khỏi Studio (bảo mật)
+
+App người dùng tạo ra là mã tuỳ ý, nên **không bao giờ được chạy trên origin của Studio** (nơi lưu phiên đăng nhập):
+
+- Bản chính (`APPS_BASE_DOMAIN=tenmien.com`): app chạy ở `<slug>.tenmien.com`. Mọi đường dẫn `/a/<slug>` trên `tenmien.com` hay `studio.tenmien.com` tự chuyển hướng (308) sang subdomain của app. Trên subdomain của app chỉ gọi được backend thanh toán của chính app đó.
+- Bản testnet (`APPS_BASE_DOMAIN` trống): `/a/<slug>` được phục vụ kèm header `Content-Security-Policy: sandbox …`. Trình duyệt coi app là origin `null`, không đọc được cookie/localStorage của Studio. Dữ liệu `localStorage` của app khi đó chỉ nằm trong RAM (mất khi tải lại trang). Để app lưu dữ liệu bền và đăng ký được với Pi (validation key ở gốc domain), hãy xem app trên subdomain của bản chính.
+- `APPS_PATH_SANDBOX=false` tắt sandbox — **không khuyến nghị**, chỉ dùng khi chạy thử trên máy.
+
+### Quản trị theo Pi UID
+
+Pi UID là định danh **riêng theo từng app Pi**: token lấy từ app Pi khác sẽ cho UID khác. Factory đánh dấu tài khoản trùng tên nhưng khác UID là «bí danh» và không cấp quyền quản trị cho nó. Để chắc chắn tuyệt đối, xem UID của bạn ở trang **AI & Credit** (trên từng bản Testnet/Mainnet), rồi đặt `ADMIN_PI_UIDS=uid1,uid2` trong env và khởi động lại.
+
+### Credit
+
+- `CREDITS_PER_PI_TESTNET` mặc định `0`: Test-π vẫn thanh toán thử được nhưng không đổi ra credit (credit trả chi phí AI thật).
+- Mỗi lời gọi AI hệ thống **giữ chỗ trước chi phí tối đa** của bước đó (token vào ước tính + trần token ra), trừ chi phí thật rồi trả phần dư. `MAX_CONCURRENT_AI` (mặc định 3) giới hạn số tác vụ chạy song song mỗi người; `CREDIT_OVERDRAFT` (mặc định 0) cho phép âm tối đa.
 
 Mỗi lần deploy, `remote-deploy.sh` khởi động lại cả hai bản. Sao lưu hằng ngày gồm cả dữ liệu và env của bản testnet. Cloudflare: bản ghi `*` đã phủ `studio`, chứng chỉ Origin `*.tenmien.com` dùng được luôn.

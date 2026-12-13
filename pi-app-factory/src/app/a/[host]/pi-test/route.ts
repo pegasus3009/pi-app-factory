@@ -1,5 +1,5 @@
 import { appContext } from "@/lib/payments";
-import { injectRuntime, htmlHeaders } from "@/lib/render";
+import { injectRuntime, appHtmlHeaders } from "@/lib/render";
 
 // Trang «Thử thanh toán Pi một chạm»: cùng origin với app (đúng App URL đã đăng ký), dùng backend thanh toán chung.
 // Hoàn tất xong, bước «Giao dịch Test-Pi» / «Kiểm tra Mainnet» được tự đánh dấu.
@@ -77,5 +77,5 @@ code{word-break:break-all;font-size:12px}
 })();
 </script></body></html>`;
   const html = injectRuntime(page, { hostSlug: host, network: app.network, sandbox: app.registration?.sandbox });
-  return new Response(html, { headers: htmlHeaders });
+  return new Response(html, { headers: appHtmlHeaders() });
 }

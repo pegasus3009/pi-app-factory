@@ -102,11 +102,17 @@ async function studio(): Promise<{ apiKey: string; network: Network }> {
   return { apiKey: n.apiKey, network: n.network };
 }
 
-/** Tỉ lệ credit/π theo mạng. Testnet dùng Test-π miễn phí → có thể đặt CREDITS_PER_PI_TESTNET thấp hơn (vd 0) để tránh lạm dụng AI. */
-function rate(network: Network) {
-  const t = process.env.CREDITS_PER_PI_TESTNET;
-  return network === "testnet" && t !== undefined && t !== "" && !Number.isNaN(Number(t)) ? Number(t) : config.creditsPerPi;
+/**
+ * Tỉ lệ credit/π theo mạng. Test-π là tiền thử MIỄN PHÍ (lấy từ faucet) → mặc định KHÔNG đổi ra credit
+ * (credit trả chi phí AI thật). Muốn cho người thử nghiệm ít credit, đặt CREDITS_PER_PI_TESTNET > 0 một cách có chủ đích.
+ * Thanh toán Test-π vẫn chạy được để kiểm thử luồng thanh toán của chính Factory.
+ */
+export function creditRate(network: Network, env: Record<string, string | undefined> = process.env) {
+  if (network !== "testnet") return config.creditsPerPi;
+  const t = Number(env.CREDITS_PER_PI_TESTNET);
+  return env.CREDITS_PER_PI_TESTNET && t >= 0 ? t : 0;
 }
+const rate = (network: Network) => creditRate(network);
 
 export async function creditApprove(user: User, paymentId: string) {
   const { apiKey, network } = await studio();
@@ -124,7 +130,8 @@ export async function creditComplete(user: User, paymentId: string, txid: string
   const dto = await completePayment(apiKey, paymentId, txid);
   const pay = await upsertPayment(dto, { userId: user.id, network, status: "completed", txid });
   const credits = Math.floor(dto.amount * rate(network));
-  await addCredits(user.id, credits, `Nạp ${dto.amount} ${network === "testnet" ? "Test-π" : "π"}`, { piPaymentId: paymentId, txid });
+  // Ghi cả khi 0 credit (Test-π): giữ dấu vết + chống ghi trùng theo piPaymentId
+  await addCredits(user.id, credits, `Nạp ${dto.amount} ${network === "testnet" ? "Test-π" : "π"}${credits ? "" : " (thử thanh toán, không cộng credit)"}`, { piPaymentId: paymentId, txid });
   await audit(user.id, "credit_topup", paymentId, { amount: dto.amount, credits, network });
   return { payment: pay, credits };
 }
