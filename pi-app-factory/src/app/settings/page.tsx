@@ -23,7 +23,7 @@ export default function Settings() {
     setMsg("");
     try {
       const r = await piTopUp(me.settings.sandbox, amount);
-      setMsg(`✅ Đã cộng ${r.credits} credit.`);
+      setMsg(r.credits > 0 ? `✅ Đã cộng ${r.credits} credit.` : "✅ Thanh toán thử Test-π thành công (Testnet không cộng credit).");
       refreshMe();
     } catch (e) {
       setMsg("❌ " + (e instanceof Error ? e.message : String(e)));
@@ -34,14 +34,28 @@ export default function Settings() {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {msg && <p className="card lg:col-span-2">{msg}</p>}
+      <p className="text-xs text-violet-900/60 lg:col-span-2">
+        Tài khoản @{me.user.username}
+        {me.user.piUid && !me.user.piUid.startsWith("dev:") && (
+          <>
+            {" "}· Pi UID <code className="rounded bg-violet-50 px-1 select-all">{me.user.piUid}</code>
+            {me.isAdmin && " · quản trị (ghim UID này vào ADMIN_PI_UIDS để chắc chắn)"}
+          </>
+        )}
+      </p>
       <section className="card space-y-4">
         <h2 className="text-lg font-bold">💰 Credit</h2>
         <p className="text-3xl font-bold text-amber-700">{Math.floor(me.balance ?? 0)} <span className="text-base font-medium">credit</span></p>
-        <p className="text-sm text-violet-900/60">1 π = {me.settings.creditsPerPi} credit. Credit dùng cho AI hệ thống ({me.settings.systemModel}).</p>
+        <p className="text-sm text-violet-900/60">
+          {me.settings.creditsPerPi > 0
+            ? `1 ${me.settings.network === "testnet" ? "Test-π" : "π"} = ${me.settings.creditsPerPi} credit.`
+            : "Testnet: Test-π miễn phí nên chỉ dùng để thử luồng thanh toán, không cộng credit. Nạp credit thật ở bản Mainnet."}{" "}
+          Credit dùng cho AI hệ thống ({me.settings.systemModel}).
+        </p>
         <div className="flex gap-2">
           <input type="number" min={0.1} step={0.1} className="input w-32" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
           <button className="btn" disabled={busy || !me.settings.topupEnabled || !(amount > 0)} onClick={topup}>
-            Nạp {amount} π → {Math.floor(amount * me.settings.creditsPerPi)} credit
+            {me.settings.creditsPerPi > 0 ? `Nạp ${amount} π → ${Math.floor(amount * me.settings.creditsPerPi)} credit` : `Thử thanh toán ${amount} Test-π`}
           </button>
         </div>
         {!me.settings.topupEnabled && <p className="text-xs text-amber-800">Máy chủ chưa cấu hình PI_API_KEY nên chưa nạp được bằng Pi.</p>}

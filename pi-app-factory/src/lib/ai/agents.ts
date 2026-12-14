@@ -1,7 +1,7 @@
 import { designSpec } from "../design";
 import { templatePrompt } from "../templates";
 import { featuresPrompt } from "../features";
-import { generate, extractJson, extractHtml } from "./providers";
+import { generate, extractJson, extractHtml, buildHoldEstimate } from "./providers";
 import { loadSkills, resolveSkills, suggestAppType } from "../skills";
 import { quickPolicyCheck, sanitizeGeneratedHtml } from "../policy";
 import type { Blueprint, IdeaBrief, PolicyAlternative, Project, ProjectListing } from "../types";
@@ -182,7 +182,7 @@ Trả về JSON:
   const bp = extractJson<Blueprint>(out.text);
   bp.appType = appType;
   bp.skills = skills.map((s) => s.id);
-  bp.estimatedCredits = 60; // ước tính chi phí bước build với System AI
+  bp.estimatedCredits = buildHoldEstimate(); // số credit giữ chỗ tối đa cho bước build (System AI); phần dư được trả lại
   return bp;
 }
 

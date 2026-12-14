@@ -8,6 +8,11 @@ export interface User {
   username: string;
   plan: "free" | "creator" | "pro" | "factory";
   createdAt: string;
+  /**
+   * Tài khoản này trùng tên Pi với một tài khoản có sẵn nhưng khác Pi UID (UID là định danh riêng theo từng app Pi).
+   * Thường là token lấy từ app Pi khác đem sang → không bao giờ được quyền quản trị theo tên.
+   */
+  aliasOf?: string;
 }
 
 export interface AIProviderConfig {

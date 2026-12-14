@@ -77,8 +77,14 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<unknown>
 export async function upsertUser(piUid: string, username: string): Promise<User> {
   return write((db) => {
     let u = db.users.find((x) => x.piUid === piUid);
+    // Pi UID là định danh riêng theo app: cùng một người dùng app Pi khác sẽ có UID khác.
+    // Tên Pi đã thuộc tài khoản khác → đánh dấu bí danh (không thừa hưởng quyền quản trị theo tên).
+    const holder = (name: string) =>
+      db.users.find((x) => x.piUid !== piUid && !x.piUid.startsWith("dev:") && !x.aliasOf && x.username.toLowerCase() === name.toLowerCase());
     if (!u) {
       u = { id: id("usr_"), piUid, username, plan: "free", createdAt: now() };
+      const h = piUid.startsWith("dev:") ? undefined : holder(username);
+      if (h) u.aliasOf = h.id;
       db.users.push(u);
       if (config.signupBonusCredits > 0) {
         db.ledger.push({
@@ -91,15 +97,23 @@ export async function upsertUser(piUid: string, username: string): Promise<User>
       }
     } else if (u.username !== username) {
       u.username = username;
+      const h = holder(username);
+      if (h && !u.aliasOf) u.aliasOf = h.id;
     }
     return u;
   });
 }
 
-/** Quản trị: tên Pi nằm trong ADMIN_PI_USERNAMES (đăng nhập thử dev:* không bao giờ là quản trị). */
-export function isAdmin(u: { username: string; piUid?: string } | null | undefined) {
-  if (!u || u.piUid?.startsWith("dev:")) return false;
-  return config.adminUsernames.includes(u.username.toLowerCase());
+/**
+ * Quản trị:
+ * - Có ADMIN_PI_UIDS: chỉ các Pi UID đó (khuyến nghị — UID gắn với app Pi của Factory, không giả được bằng token app khác).
+ * - Chưa có: tên Pi nằm trong ADMIN_PI_USERNAMES VÀ không phải tài khoản bí danh (trùng tên, khác UID).
+ * Đăng nhập thử dev:* không bao giờ là quản trị.
+ */
+export function isAdmin(u: { username: string; piUid?: string; aliasOf?: string } | null | undefined, cfg: { adminUids: string[]; adminUsernames: string[] } = config) {
+  if (!u || !u.piUid || u.piUid.startsWith("dev:")) return false;
+  if (cfg.adminUids.length) return cfg.adminUids.includes(u.piUid);
+  return !u.aliasOf && cfg.adminUsernames.includes(u.username.toLowerCase());
 }
 
 export async function requireAdmin(): Promise<User> {

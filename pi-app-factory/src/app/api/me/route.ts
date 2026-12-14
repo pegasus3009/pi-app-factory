@@ -3,6 +3,7 @@ import { balance, history } from "@/lib/credits";
 import { getAIConfig } from "@/lib/ai/providers";
 import { config } from "@/lib/config";
 import { studioNetwork } from "@/lib/studio-network";
+import { creditRate } from "@/lib/payments";
 
 export const GET = handle(async () => {
   const user = await currentUser();
@@ -10,7 +11,7 @@ export const GET = handle(async () => {
   const settings = {
     appName: config.appName,
     allowDevLogin: config.allowDevLogin,
-    creditsPerPi: config.creditsPerPi,
+    creditsPerPi: creditRate(net.network),
     sandbox: net.sandbox,
     network: net.network,
     topupEnabled: Boolean(net.apiKey),
